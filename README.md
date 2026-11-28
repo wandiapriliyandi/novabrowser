@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.7.5` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.7.6` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.7.5-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.7.6-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,10 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.7.5` (Rilis Saat Ini)
+### Versi `v1.7.6` (Rilis Saat Ini)
+* **Perbaikan Tampilan Tab PC**: garis warna profil (accent strip) di tepi kiri tab tidak lagi menimpa huruf pertama judul tab — label judul kini diposisikan eksplisit setelah garis warna (x=16 untuk profil berwarna, x=8 untuk Default) dan lebarnya disesuaikan agar tidak menabrak tombol tutup ✕.
+
+### Versi `v1.7.5`
 * **Perbaikan Build Android (CI)**:
   - Menambahkan import yang hilang (`android.widget.EditText`, `android.webkit.CookieManager`, `android.webkit.WebStorage`) di `MainActivity.java`.
   - Menggabungkan duplikasi method `onResume()` di `MainActivity.java` menjadi satu method yang menjalankan `updateVpnIndicator()` dan `WebView.onResume()` / `resumeTimers()`.

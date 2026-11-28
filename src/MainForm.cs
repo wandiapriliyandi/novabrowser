@@ -95,7 +95,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.5";
+        public const string APP_VERSION = "v1.7.6";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -503,10 +503,12 @@ namespace NovaBrowser {
                 string title = string.IsNullOrEmpty(tab.PageTitle) ? "Tab Baru" : tab.PageTitle;
                 if (title.Length > 16) title = title.Substring(0, 14) + "..";
 
+                int textX = isDefaultProfile ? 8 : 16;
                 Label lblTab = new Label() {
                     Text = title,
                     AutoSize = false,
-                    Width = 120,
+                    Location = new Point(textX, 4),
+                    Width = 136 - textX - 4,
                     Height = 20,
                     ForeColor = isActive ? Color.White : (isDefaultProfile ? Color.FromArgb(148, 163, 184) : Color.FromArgb(226, 232, 240)),
                     Font = new Font("Segoe UI", 8.5f, isActive ? FontStyle.Bold : FontStyle.Regular),
