@@ -27,6 +27,11 @@ namespace NovaBrowser {
 
         public string PageTitle { get; private set; }
         public bool IsLoading { get; private set; }
+        public string ProfileName {
+            get {
+                return profileManager != null ? profileManager.CurrentProfile : "Default";
+            }
+        }
 
         public event Action<BrowserTab, string> TitleChanged;
         public event Action<BrowserTab, string> UrlChanged;

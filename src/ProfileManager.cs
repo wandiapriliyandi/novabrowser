@@ -1,4 +1,5 @@
 using System;
+using System.Drawing;
 using System.IO;
 
 namespace NovaBrowser {
@@ -94,20 +95,118 @@ namespace NovaBrowser {
             return args.ToString().Trim();
         }
 
+        public static string SanitizeProfileName(string rawName) {
+            if (string.IsNullOrWhiteSpace(rawName)) {
+                return string.Empty;
+            }
+            string trimmed = rawName.Trim();
+            char[] invalid = Path.GetInvalidFileNameChars();
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            for (int i = 0; i < trimmed.Length; i++) {
+                char c = trimmed[i];
+                bool isInvalid = false;
+                for (int j = 0; j < invalid.Length; j++) {
+                    if (c == invalid[j]) {
+                        isInvalid = true;
+                        break;
+                    }
+                }
+                if (!isInvalid) {
+                    sb.Append(c);
+                }
+            }
+            string cleaned = sb.ToString().Trim();
+            if (cleaned == "." || cleaned == "..") {
+                return string.Empty;
+            }
+            return cleaned;
+        }
+
+        public static bool CreateProfile(string rawName, out string createdName, out string errorMessage) {
+            createdName = SanitizeProfileName(rawName);
+            errorMessage = string.Empty;
+            if (string.IsNullOrEmpty(createdName)) {
+                errorMessage = "Nama profil tidak valid atau kosong.";
+                return false;
+            }
+            try {
+                string[] existing = GetAvailableProfiles();
+                for (int i = 0; i < existing.Length; i++) {
+                    if (string.Equals(existing[i], createdName, StringComparison.OrdinalIgnoreCase)) {
+                        errorMessage = "Profil '" + createdName + "' sudah ada.";
+                        return false;
+                    }
+                }
+                string targetDir = Path.Combine(ProfilesDirectory, createdName);
+                Directory.CreateDirectory(targetDir);
+                return true;
+            } catch (Exception ex) {
+                errorMessage = "Gagal membuat profil: " + ex.Message;
+                return false;
+            }
+        }
+
         public static string[] GetAvailableProfiles() {
             try {
-                var dirs = Directory.GetDirectories(ProfilesDirectory);
-                var list = new string[dirs.Length];
+                string defaultDir = Path.Combine(ProfilesDirectory, "Default");
+                if (!Directory.Exists(defaultDir)) {
+                    Directory.CreateDirectory(defaultDir);
+                }
+
+                string[] dirs = Directory.GetDirectories(ProfilesDirectory);
+                var list = new System.Collections.Generic.List<string>();
                 for (int i = 0; i < dirs.Length; i++) {
-                    list[i] = Path.GetFileName(dirs[i]);
+                    string name = Path.GetFileName(dirs[i]);
+                    if (!string.IsNullOrEmpty(name) && !string.Equals(name, "Default", StringComparison.OrdinalIgnoreCase)) {
+                        list.Add(name);
+                    }
                 }
-                if (list.Length == 0) {
-                    return new string[] { "Default" };
-                }
-                return list;
+                list.Sort(StringComparer.OrdinalIgnoreCase);
+                list.Insert(0, "Default");
+                return list.ToArray();
             } catch {
                 return new string[] { "Default" };
             }
+        }
+
+        private static readonly Color[] ProfilePalette = new Color[] {
+            Color.FromArgb(56, 189, 248),  // Sky Blue
+            Color.FromArgb(52, 211, 153),  // Emerald
+            Color.FromArgb(251, 146, 60),  // Orange
+            Color.FromArgb(167, 139, 250), // Violet
+            Color.FromArgb(244, 114, 182), // Pink
+            Color.FromArgb(250, 204, 21),  // Yellow
+            Color.FromArgb(45, 212, 191),  // Teal
+            Color.FromArgb(248, 113, 113), // Coral Red
+            Color.FromArgb(129, 140, 248), // Indigo
+            Color.FromArgb(163, 230, 53),  // Lime
+            Color.FromArgb(232, 121, 249), // Fuchsia
+            Color.FromArgb(34, 211, 238)   // Cyan
+        };
+
+        public static Color GetProfileColor(string profileName) {
+            if (string.IsNullOrWhiteSpace(profileName) ||
+                string.Equals(profileName.Trim(), "Default", StringComparison.OrdinalIgnoreCase)) {
+                return Color.FromArgb(51, 65, 85); // Netral bawaan tema
+            }
+
+            string normalized = profileName.Trim().ToLowerInvariant();
+            uint hash = 2166136261u;
+            for (int i = 0; i < normalized.Length; i++) {
+                hash ^= (uint)normalized[i];
+                hash *= 16777619u;
+            }
+            int index = (int)(hash % (uint)ProfilePalette.Length);
+            return ProfilePalette[index];
+        }
+
+        public static Color BlendColor(Color baseColor, Color tintColor, double tintRatio) {
+            if (tintRatio < 0.0) tintRatio = 0.0;
+            if (tintRatio > 1.0) tintRatio = 1.0;
+            int r = (int)(baseColor.R * (1.0 - tintRatio) + tintColor.R * tintRatio);
+            int g = (int)(baseColor.G * (1.0 - tintRatio) + tintColor.G * tintRatio);
+            int b = (int)(baseColor.B * (1.0 - tintRatio) + tintColor.B * tintRatio);
+            return Color.FromArgb(r, g, b);
         }
     }
 }

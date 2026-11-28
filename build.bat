@@ -27,6 +27,7 @@ echo Mengompilasi kode sumber C# ke NovaBrowser.exe...
     src\BrowserTab.cs ^
     src\DevToolbar.cs ^
     src\PentestToolbar.cs ^
+    src\VpnManager.cs ^
     src\SecurityToolsForm.cs ^
     src\ProfileManager.cs ^
     src\OmniboxHelper.cs ^

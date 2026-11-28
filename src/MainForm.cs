@@ -47,6 +47,8 @@ namespace NovaBrowser {
         private FlowLayoutPanel pnlTabs;
         private Button btnNewTab;
         private ComboBox cmbProfile;
+        private Button btnAddProfile;
+        private bool isUpdatingProfileCombo = false;
 
         // Nav Bar
         private Panel pnlNav;
@@ -93,7 +95,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.6.2";
+        public const string APP_VERSION = "v1.7.1";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -174,11 +176,23 @@ namespace NovaBrowser {
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Width = 140,
                 Font = new Font("Segoe UI", 8.5f),
-                Margin = new Padding(4, 3, 4, 0)
+                Margin = new Padding(4, 3, 2, 0)
             };
-            cmbProfile.Items.AddRange(new object[] { "Profil: Default", "Profil: Work", "Profil: Pentest", "Profil: Incognito" });
-            cmbProfile.SelectedIndex = 0;
+            RefreshProfileComboBox(CurrentProfileManager.CurrentProfile);
             cmbProfile.SelectedIndexChanged += (s, e) => SwitchProfile();
+
+            btnAddProfile = new Button() {
+                Text = "+",
+                Width = 26,
+                Height = 22,
+                BackColor = Color.FromArgb(51, 65, 85),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Margin = new Padding(0, 3, 4, 0)
+            };
+            btnAddProfile.FlatAppearance.BorderSize = 0;
+            btnAddProfile.Click += (s, e) => ShowCreateProfileDialog();
 
             // 2. Navigation Bar
             pnlNav = new Panel() {
@@ -460,14 +474,31 @@ namespace NovaBrowser {
                 int tabIdx = i;
                 var tab = tabs[i];
                 bool isActive = (i == activeTabIndex);
+                string tabProfile = tab.ProfileName;
+                bool isDefaultProfile = string.Equals(tabProfile, "Default", StringComparison.OrdinalIgnoreCase);
+                Color profColor = ProfileManager.GetProfileColor(tabProfile);
+                Color baseDark = Color.FromArgb(15, 23, 42);
+                Color tabBackColor = isDefaultProfile
+                    ? (isActive ? Color.FromArgb(30, 41, 59) : baseDark)
+                    : ProfileManager.BlendColor(baseDark, profColor, isActive ? 0.42 : 0.18);
 
                 Panel tabBtn = new Panel() {
                     Height = 28,
                     Width = 160,
-                    BackColor = isActive ? Color.FromArgb(30, 41, 59) : Color.FromArgb(15, 23, 42),
+                    BackColor = tabBackColor,
                     Margin = new Padding(0, 0, 3, 0),
                     Padding = new Padding(8, 5, 4, 0)
                 };
+
+                if (!isDefaultProfile) {
+                    Panel accentStrip = new Panel() {
+                        Dock = DockStyle.Left,
+                        Width = 4,
+                        BackColor = profColor
+                    };
+                    accentStrip.Click += (s, e) => SwitchToTab(tabIdx);
+                    tabBtn.Controls.Add(accentStrip);
+                }
 
                 string title = string.IsNullOrEmpty(tab.PageTitle) ? "Tab Baru" : tab.PageTitle;
                 if (title.Length > 16) title = title.Substring(0, 14) + "..";
@@ -477,7 +508,7 @@ namespace NovaBrowser {
                     AutoSize = false,
                     Width = 120,
                     Height = 20,
-                    ForeColor = isActive ? Color.White : Color.FromArgb(148, 163, 184),
+                    ForeColor = isActive ? Color.White : (isDefaultProfile ? Color.FromArgb(148, 163, 184) : Color.FromArgb(226, 232, 240)),
                     Font = new Font("Segoe UI", 8.5f, isActive ? FontStyle.Bold : FontStyle.Regular),
                     Cursor = Cursors.Hand
                 };
@@ -504,6 +535,7 @@ namespace NovaBrowser {
 
             pnlTabs.Controls.Add(btnNewTab);
             pnlTabs.Controls.Add(cmbProfile);
+            pnlTabs.Controls.Add(btnAddProfile);
             pnlTabs.ResumeLayout();
         }
 
@@ -765,20 +797,117 @@ namespace NovaBrowser {
             menu.Show(btnBookmarks, new Point(0, btnBookmarks.Height));
         }
 
-        private void SwitchProfile() {
-            string sel = cmbProfile.SelectedItem.ToString();
-            string profileName = "Default";
-            if (sel.Contains("Work")) profileName = "Work";
-            else if (sel.Contains("Pentest")) profileName = "Pentest";
-            else if (sel.Contains("Incognito")) profileName = "Incognito";
+        private void RefreshProfileComboBox(string activeProfile) {
+            isUpdatingProfileCombo = true;
+            try {
+                cmbProfile.Items.Clear();
+                string[] profiles = ProfileManager.GetAvailableProfiles();
+                for (int i = 0; i < profiles.Length; i++) {
+                    cmbProfile.Items.Add(profiles[i]);
+                }
+                int idx = cmbProfile.Items.IndexOf(activeProfile);
+                cmbProfile.SelectedIndex = idx >= 0 ? idx : 0;
+                UpdateProfileAccent(activeProfile);
+            } finally {
+                isUpdatingProfileCombo = false;
+            }
+        }
 
-            if (profileName == CurrentProfileManager.CurrentProfile) return;
+        private void ShowCreateProfileDialog() {
+            using (Form dlg = new Form()) {
+                dlg.Text = "Buat Profil Baru";
+                dlg.Width = 340;
+                dlg.Height = 145;
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.BackColor = Color.FromArgb(30, 41, 59);
+                dlg.ForeColor = Color.White;
+
+                Label lbl = new Label() {
+                    Text = "Nama profil baru:",
+                    Left = 14,
+                    Top = 14,
+                    Width = 290,
+                    Font = new Font("Segoe UI", 9f)
+                };
+                TextBox txt = new TextBox() {
+                    Left = 14,
+                    Top = 38,
+                    Width = 296,
+                    Font = new Font("Segoe UI", 9.5f)
+                };
+                Button btnOk = new Button() {
+                    Text = "Buat",
+                    Left = 150,
+                    Top = 72,
+                    Width = 75,
+                    DialogResult = DialogResult.OK,
+                    BackColor = Color.FromArgb(14, 116, 144),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat
+                };
+                Button btnCancel = new Button() {
+                    Text = "Batal",
+                    Left = 235,
+                    Top = 72,
+                    Width = 75,
+                    DialogResult = DialogResult.Cancel,
+                    BackColor = Color.FromArgb(51, 65, 85),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat
+                };
+
+                dlg.Controls.Add(lbl);
+                dlg.Controls.Add(txt);
+                dlg.Controls.Add(btnOk);
+                dlg.Controls.Add(btnCancel);
+                dlg.AcceptButton = btnOk;
+                dlg.CancelButton = btnCancel;
+
+                if (dlg.ShowDialog(this) == DialogResult.OK) {
+                    string createdName;
+                    string err;
+                    if (!ProfileManager.CreateProfile(txt.Text, out createdName, out err)) {
+                        MessageBox.Show(this, err, "Profil Baru", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    RefreshProfileComboBox(createdName);
+                    SwitchProfile();
+                }
+            }
+        }
+
+        private void SwitchProfile() {
+            if (isUpdatingProfileCombo || cmbProfile.SelectedItem == null) return;
+            string profileName = cmbProfile.SelectedItem.ToString();
+
+            if (string.Equals(profileName, CurrentProfileManager.CurrentProfile, StringComparison.OrdinalIgnoreCase)) return;
 
             CurrentProfileManager = new ProfileManager(profileName);
+            UpdateProfileAccent(profileName);
             BookmarkHistory = new BookmarkHistoryManager(CurrentProfileManager.GetUserDataFolder());
             UpdateOmniboxAutoComplete();
-            MessageBox.Show(this, "Beralih ke " + sel + ".\nTab baru akan menggunakan direktori profil & cookies terpisah di folder profiles/" + profileName, "Ganti Profil", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            UpdateMemoryStatus();
+            MessageBox.Show(this, "Beralih ke profil: " + profileName + ".\nTab baru akan menggunakan direktori profil & cookies terpisah di folder profiles/" + profileName, "Ganti Profil", MessageBoxButtons.OK, MessageBoxIcon.Information);
             AddNewTab("novalite://newtab", true);
+        }
+
+        private void UpdateProfileAccent(string profileName) {
+            if (cmbProfile == null) return;
+            bool isDefault = string.IsNullOrWhiteSpace(profileName) ||
+                             string.Equals(profileName.Trim(), "Default", StringComparison.OrdinalIgnoreCase);
+            Color profColor = ProfileManager.GetProfileColor(profileName);
+            if (isDefault) {
+                cmbProfile.BackColor = SystemColors.Window;
+                cmbProfile.ForeColor = SystemColors.WindowText;
+                if (btnAddProfile != null) btnAddProfile.BackColor = Color.FromArgb(51, 65, 85);
+            } else {
+                cmbProfile.BackColor = ProfileManager.BlendColor(Color.FromArgb(15, 23, 42), profColor, 0.35);
+                cmbProfile.ForeColor = Color.White;
+                if (btnAddProfile != null) btnAddProfile.BackColor = ProfileManager.BlendColor(Color.FromArgb(30, 41, 59), profColor, 0.65);
+            }
         }
 
         private void UpdateMemoryStatus(bool forceTrim = false) {

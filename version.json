@@ -1,8 +1,8 @@
 {
-  "version": "1.6.2",
-  "apkVersionCode": 28,
-  "releaseDate": "2026-11-09",
+  "version": "1.7.1",
+  "apkVersionCode": 29,
+  "releaseDate": "2026-11-28",
   "downloadUrl": "https://github.com/wandiapriliyandi/novabrowser/releases/latest/download/NovaBrowserSetup.exe",
   "apkDownloadUrl": "https://github.com/wandiapriliyandi/novabrowser/releases/latest",
-  "changelog": "• Perbaikan Penginstalan PC 1-Klik: Menghilangkan bug dobel event handler pada tombol installer sehingga proses pasang sekali jalan tanpa perlu klik berkali-kali.\n• Kestabilan Native WebView2Loader: Menyalin native DLL loader dan mendaftarkan direktori runtime secara otomatis untuk mencegah browser tertutup tiba-tiba (silent crash).\n• Perlindungan CoreWebView2 ProcessFailed: Mencegah kegagalan fatal saat subproses Chromium mengalami reload."
+  "changelog": "• Multi-Profil Tak Terbatas (PC & Android): Buat dan kelola profil sebanyak yang dibutuhkan dengan isolasi data, cookies, dan riwayat per profil.\n• Integrasi VPN (PC & Android): Dukungan impor & koneksi WireGuard/OpenVPN di PC serta indikator & pintasan VPN OS di Android.\n• Warna Tab per Profil (PC & Android): Setiap profil memiliki warna khas deterministik yang tampil pada tab, switcher kartu tab, dan indikator profil aktif."
 }

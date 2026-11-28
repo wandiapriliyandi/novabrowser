@@ -291,6 +291,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                WebView.setDataDirectorySuffix(ProfileManager.getActiveProfileId(this));
+            } catch (Exception ignored) {}
+        }
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
@@ -308,7 +313,8 @@ public class MainActivity extends Activity {
 
     private void loadHistory() {
         try {
-            SharedPreferences sp = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String prefsName = ProfileManager.getProfilePrefsName(ProfileManager.getActiveProfileId(this));
+            SharedPreferences sp = getSharedPreferences(prefsName, MODE_PRIVATE);
             String jsonStr = sp.getString(KEY_HISTORY, "[]");
             JSONArray arr = new JSONArray(jsonStr);
             synchronized (historyList) {
@@ -338,7 +344,8 @@ public class MainActivity extends Activity {
                 for (String u : historyList) {
                     arr.put(u);
                 }
-                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                String prefsName = ProfileManager.getProfilePrefsName(ProfileManager.getActiveProfileId(this));
+                getSharedPreferences(prefsName, MODE_PRIVATE)
                         .edit()
                         .putString(KEY_HISTORY, arr.toString())
                         .apply();
@@ -357,6 +364,106 @@ public class MainActivity extends Activity {
         btnReload = findViewById(R.id.btnReload);
         btnUpdate = findViewById(R.id.btnUpdate);
         btnDesktop = findViewById(R.id.btnDesktop);
+        Button btnProfile = findViewById(R.id.btnProfile);
+        Button btnVpn = findViewById(R.id.btnVpn);
+        if (btnProfile != null) {
+            String activeId = ProfileManager.getActiveProfileId(this);
+            if (!ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(activeId)) {
+                int profColor = ProfileManager.getProfileColor(activeId);
+                btnProfile.setBackgroundColor(ProfileManager.blendColor(0xFF1E293B, profColor, 0.55f));
+                btnProfile.setTextColor(0xFFFFFFFF);
+            }
+            btnProfile.setOnClickListener(v -> showProfileDialog());
+        }
+        if (btnVpn != null) {
+            btnVpn.setOnClickListener(v -> VpnHelper.openVpnAppOrSettings(this));
+        }
+        updateVpnIndicator();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        updateVpnIndicator();
+    }
+
+    private void updateVpnIndicator() {
+        Button btnVpn = findViewById(R.id.btnVpn);
+        if (btnVpn == null) return;
+        boolean active = VpnHelper.isVpnActive(this);
+        btnVpn.setText(active ? "VPN:ON" : "VPN");
+        btnVpn.setBackgroundColor(active ? 0xFF16A34A : 0xFF334155);
+        btnVpn.setTextColor(active ? 0xFFFFFFFF : 0xFFCBD5E1);
+    }
+
+    private void showProfileDialog() {
+        List<ProfileManager.ProfileItem> profiles = ProfileManager.getProfiles(this);
+        String activeId = ProfileManager.getActiveProfileId(this);
+        String[] labels = new String[profiles.size() + 1];
+        for (int i = 0; i < profiles.size(); i++) {
+            ProfileManager.ProfileItem p = profiles.get(i);
+            labels[i] = p.id.equals(activeId) ? "✓ " + p.name + " (Aktif)" : p.name;
+        }
+        labels[profiles.size()] = "+ Buat Profil Baru";
+
+        new AlertDialog.Builder(this)
+                .setTitle("Pilih Profil")
+                .setItems(labels, (dialog, which) -> {
+                    if (which == profiles.size()) {
+                        showCreateProfileDialog();
+                    } else {
+                        ProfileManager.ProfileItem chosen = profiles.get(which);
+                        if (!chosen.id.equals(activeId)) {
+                            switchToProfile(chosen.id, chosen.name);
+                        }
+                    }
+                })
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private void showCreateProfileDialog() {
+        final EditText input = new EditText(this);
+        input.setHint("Nama profil baru");
+        new AlertDialog.Builder(this)
+                .setTitle("Buat Profil Baru")
+                .setView(input)
+                .setPositiveButton("Buat", (dialog, which) -> {
+                    ProfileManager.ProfileItem created = ProfileManager.createProfile(this, input.getText().toString());
+                    if (created == null) {
+                        Toast.makeText(this, "Nama profil kosong atau sudah ada", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    switchToProfile(created.id, created.name);
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void switchToProfile(String profileId, String profileName) {
+        ProfileManager.setActiveProfile(this, profileId);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Toast.makeText(this, "Beralih ke profil " + profileName + "...", Toast.LENGTH_SHORT).show();
+            Intent restartIntent = new Intent(this, MainActivity.class);
+            restartIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            startActivity(restartIntent);
+            android.os.Process.killProcess(android.os.Process.myPid());
+        } else {
+            try {
+                CookieManager.getInstance().removeAllCookies(null);
+                CookieManager.getInstance().flush();
+                WebStorage.getInstance().deleteAllData();
+            } catch (Exception ignored) {}
+            loadHistory();
+            if (suggestAdapter != null) {
+                suggestAdapter.notifyDataSetChanged();
+            }
+            Toast.makeText(this, "Profil: " + profileName + " (Android <9: cookie/storage direset)", Toast.LENGTH_SHORT).show();
+            WebView active = getActiveWebView();
+            if (active != null) {
+                active.loadUrl("novalite://newtab");
+            }
+        }
     }
 
     private void setupOmnibox() {
@@ -576,16 +683,28 @@ public class MainActivity extends Activity {
         ViewGroup container = dialogView.findViewById(R.id.tabCardsContainer);
         container.removeAllViews();
 
+        String activeProfileId = ProfileManager.getActiveProfileId(this);
+        boolean isDefaultProfile = ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(activeProfileId);
+        int profColor = ProfileManager.getProfileColor(activeProfileId);
+
         for (int i = 0; i < tabs.size(); i++) {
             final int tabIndex = i;
             TabModel t = tabs.get(i);
 
             View card = getLayoutInflater().inflate(R.layout.item_tab_card, container, false);
+            View viewProfileStrip = card.findViewById(R.id.viewProfileStrip);
             TextView txtTabBadge = card.findViewById(R.id.txtTabBadge);
             TextView txtTabTitle = card.findViewById(R.id.txtTabTitle);
             TextView txtActiveIndicator = card.findViewById(R.id.txtActiveIndicator);
             TextView txtTabUrl = card.findViewById(R.id.txtTabUrl);
             Button btnCloseThisTab = card.findViewById(R.id.btnCloseThisTab);
+
+            if (viewProfileStrip != null) {
+                viewProfileStrip.setBackgroundColor(profColor);
+            }
+            if (!isDefaultProfile) {
+                txtTabBadge.setTextColor(profColor);
+            }
 
             txtTabBadge.setText(String.valueOf(i + 1));
             String title = (t.title != null && !t.title.isEmpty()) ? t.title : "Tab " + (i + 1);
@@ -594,7 +713,11 @@ public class MainActivity extends Activity {
 
             if (i == activeTabIndex) {
                 txtActiveIndicator.setVisibility(View.VISIBLE);
-                card.setBackgroundColor(0xFF334155); // Highlight tab aktif
+                card.setBackgroundColor(isDefaultProfile
+                        ? 0xFF334155
+                        : ProfileManager.blendColor(0xFF1E293B, profColor, 0.45f));
+            } else if (!isDefaultProfile) {
+                card.setBackgroundColor(ProfileManager.blendColor(0xFF1E293B, profColor, 0.15f));
             }
 
             // 1-Klik Langsung Pindah Tab & Tutup Dialog (Tanpa Konfirmasi)
