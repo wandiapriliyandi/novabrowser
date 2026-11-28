@@ -98,7 +98,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.7";
+        public const string APP_VERSION = "v1.7.8";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -393,8 +393,8 @@ namespace NovaBrowser {
             return btn;
         }
 
-        public void AddNewTab(string url = "novalite://newtab", bool switchToNew = true) {
-            var tab = new BrowserTab(this, CurrentProfileManager, url);
+        public void AddNewTab(string url = "novalite://newtab", bool switchToNew = true, ProfileManager profileMgr = null) {
+            var tab = new BrowserTab(this, profileMgr ?? CurrentProfileManager, url);
             tabs.Add(tab);
 
             tab.TitleChanged += (sender, title) => {

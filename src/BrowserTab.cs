@@ -157,7 +157,7 @@ namespace NovaBrowser {
 
             webView.CoreWebView2.NewWindowRequested += (s, e) => {
                 e.Handled = true;
-                mainForm.AddNewTab(e.Uri, true);
+                mainForm.AddNewTab(e.Uri, true, this.profileManager);
             };
 
             webView.CoreWebView2.ProcessFailed += (s, e) => {
