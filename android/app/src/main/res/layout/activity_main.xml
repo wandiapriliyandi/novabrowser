@@ -79,7 +79,10 @@
 
         <Button
             android:id="@+id/btnProfile"
-            android:layout_width="30dp"
+            android:layout_width="wrap_content"
+            android:minWidth="30dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
             android:layout_height="36dp"
             android:text="👤"
             android:textColor="#38BDF8"

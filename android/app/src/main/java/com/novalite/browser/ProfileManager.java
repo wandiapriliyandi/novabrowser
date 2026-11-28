@@ -44,11 +44,21 @@ public class ProfileManager {
         return id;
     }
 
+    public static String getActiveProfileName(Context context) {
+        String activeId = getActiveProfileId(context);
+        for (ProfileItem item : getProfiles(context)) {
+            if (item.id.equals(activeId)) {
+                return item.name;
+            }
+        }
+        return "Default";
+    }
+
     public static void setActiveProfile(Context context, String profileId) {
         if (profileId == null || profileId.trim().isEmpty()) {
             profileId = DEFAULT_PROFILE_ID;
         }
-        getPrefs(context).edit().putString(KEY_ACTIVE_PROFILE_ID, profileId).apply();
+        getPrefs(context).edit().putString(KEY_ACTIVE_PROFILE_ID, profileId).commit();
     }
 
     public static List<ProfileItem> getProfiles(Context context) {
@@ -86,7 +96,7 @@ public class ProfileManager {
                 obj.put("name", item.name);
                 arr.put(obj);
             }
-            getPrefs(context).edit().putString(KEY_PROFILES_LIST, arr.toString()).apply();
+            getPrefs(context).edit().putString(KEY_PROFILES_LIST, arr.toString()).commit();
         } catch (Exception ignored) {}
     }
 

@@ -371,6 +371,8 @@ public class MainActivity extends Activity {
         Button btnVpn = findViewById(R.id.btnVpn);
         if (btnProfile != null) {
             String activeId = ProfileManager.getActiveProfileId(this);
+            String activeName = ProfileManager.getActiveProfileName(this);
+            btnProfile.setText("👤 " + activeName);
             if (!ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(activeId)) {
                 int profColor = ProfileManager.getProfileColor(activeId);
                 btnProfile.setBackgroundColor(ProfileManager.blendColor(0xFF1E293B, profColor, 0.55f));
@@ -692,6 +694,7 @@ public class MainActivity extends Activity {
         container.removeAllViews();
 
         String activeProfileId = ProfileManager.getActiveProfileId(this);
+        String activeProfileName = ProfileManager.getActiveProfileName(this);
         boolean isDefaultProfile = ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(activeProfileId);
         int profColor = ProfileManager.getProfileColor(activeProfileId);
 
@@ -705,6 +708,7 @@ public class MainActivity extends Activity {
             TextView txtTabTitle = card.findViewById(R.id.txtTabTitle);
             TextView txtActiveIndicator = card.findViewById(R.id.txtActiveIndicator);
             TextView txtTabUrl = card.findViewById(R.id.txtTabUrl);
+            TextView txtTabProfile = card.findViewById(R.id.txtTabProfile);
             Button btnCloseThisTab = card.findViewById(R.id.btnCloseThisTab);
 
             if (viewProfileStrip != null) {
@@ -718,6 +722,10 @@ public class MainActivity extends Activity {
             String title = (t.title != null && !t.title.isEmpty()) ? t.title : "Tab " + (i + 1);
             txtTabTitle.setText(title);
             txtTabUrl.setText(t.url != null ? t.url : "about:blank");
+            if (txtTabProfile != null) {
+                txtTabProfile.setText("Profil: " + activeProfileName);
+                txtTabProfile.setTextColor(profColor);
+            }
 
             if (i == activeTabIndex) {
                 txtActiveIndicator.setVisibility(View.VISIBLE);
