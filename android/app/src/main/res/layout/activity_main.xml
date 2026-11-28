@@ -5,7 +5,7 @@
     android:orientation="vertical"
     android:background="#0F172A">
 
-    <!-- Top Navigation Bar -->
+    <!-- Top Navigation Bar (tombol saja; URL pindah ke baris sendiri di bawah) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="52dp"
@@ -24,38 +24,6 @@
             android:background="#334155"
             android:textSize="11sp" />
 
-        <AutoCompleteTextView
-            android:id="@+id/txtUrl"
-            android:layout_width="0dp"
-            android:layout_height="38dp"
-            android:layout_weight="1"
-            android:layout_marginStart="4dp"
-            android:layout_marginEnd="4dp"
-            android:background="#0F172A"
-            android:hint="Ketik URL / cari di sini..."
-            android:textColorHint="#94A3B8"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
-            android:singleLine="true"
-            android:imeOptions="actionGo"
-            android:inputType="textUri"
-            android:completionThreshold="1"
-            android:dropDownWidth="match_parent"
-            android:dropDownVerticalOffset="4dp" />
-
-        <Button
-            android:id="@+id/btnClear"
-            android:layout_width="28dp"
-            android:layout_height="36dp"
-            android:text="✕"
-            android:textColor="#94A3B8"
-            android:background="#1E293B"
-            android:textSize="12sp"
-            android:visibility="gone"
-            android:layout_marginEnd="3dp" />
-
         <Button
             android:id="@+id/btnNewTab"
             android:layout_width="30dp"
@@ -65,6 +33,7 @@
             android:background="#334155"
             android:textStyle="bold"
             android:textSize="16sp"
+            android:layout_marginStart="4dp"
             android:layout_marginEnd="3dp" />
 
         <Button
@@ -129,6 +98,48 @@
             android:textSize="10sp" />
     </LinearLayout>
 
+    <!-- URL Bar (baris sendiri, lebar penuh) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:background="#1E293B"
+        android:paddingStart="6dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="6dp">
+
+        <AutoCompleteTextView
+            android:id="@+id/txtUrl"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="#0F172A"
+            android:hint="Ketik URL / cari di sini..."
+            android:textColorHint="#94A3B8"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:imeOptions="actionGo"
+            android:inputType="textUri"
+            android:completionThreshold="1"
+            android:dropDownWidth="match_parent"
+            android:dropDownVerticalOffset="4dp" />
+
+        <Button
+            android:id="@+id/btnClear"
+            android:layout_width="30dp"
+            android:layout_height="38dp"
+            android:text="✕"
+            android:textColor="#94A3B8"
+            android:background="#1E293B"
+            android:textSize="12sp"
+            android:visibility="gone"
+            android:layout_marginStart="3dp" />
+    </LinearLayout>
+
     <!-- Progress Bar -->
     <ProgressBar
         android:id="@+id/progressBar"
@@ -147,4 +158,3 @@
         android:background="#0F172A" />
 
 </LinearLayout>
-
