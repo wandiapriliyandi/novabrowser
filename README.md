@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.7.1` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.7.2` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.7.1-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.7.2-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,12 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.7.1` (Rilis Saat Ini)
+### Versi `v1.7.2` (Rilis Saat Ini)
+* **Perbaikan Build Android (CI)**:
+  - Menambahkan import yang hilang (`android.widget.EditText`, `android.webkit.CookieManager`, `android.webkit.WebStorage`) di `MainActivity.java`.
+  - Menggabungkan duplikasi method `onResume()` di `MainActivity.java` menjadi satu method yang menjalankan `updateVpnIndicator()` dan `WebView.onResume()` / `resumeTimers()`.
+
+### Versi `v1.7.1`
 * **Penyelesaian Masalah Pemasangan Sekali Jalan di PC Windows**:
   - Mengeliminasi dobel event handler pada tombol `btnInstall` yang sebelumnya menyebabkan installer menjalankan ulang proses instalasi dan membunuh proses browser yang baru dibuka.
   - Sekarang pemasangan 100% sekali jalan: klik *Pasang Sekarang* -> berkas diekstrak -> klik *Selesai (Buka Browser)* langsung membuka browser dan installer keluar dengan bersih.

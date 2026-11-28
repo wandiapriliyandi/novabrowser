@@ -18,13 +18,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.AutoCompleteTextView;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.Filter;
 import android.widget.Filterable;
 import android.widget.FrameLayout;
@@ -385,6 +388,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updateVpnIndicator();
+        WebView wv = getActiveWebView();
+        if (wv != null) {
+            wv.onResume();
+            wv.resumeTimers();
+        }
     }
 
     private void updateVpnIndicator() {
@@ -1057,16 +1065,6 @@ public class MainActivity extends Activity {
         if (wv != null) {
             wv.onPause();
             wv.pauseTimers();
-        }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        WebView wv = getActiveWebView();
-        if (wv != null) {
-            wv.onResume();
-            wv.resumeTimers();
         }
     }
 

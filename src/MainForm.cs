@@ -95,7 +95,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.1";
+        public const string APP_VERSION = "v1.7.2";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
