@@ -48,12 +48,6 @@ jobs:
           cp android/app/build/outputs/apk/debug/app-debug.apk "android/app/build/outputs/apk/debug/NovaBrowser-v${VERSION}.apk"
           ls -la android/app/build/outputs/apk/debug/
 
-          # Ekstrak changelog dinamis dari version.json
-          CHANGELOG=$(python3 -c "import json; data=json.load(open('version.json')); print(data.get('changelog', 'Pembaruan stabilitas dan performa.'))" 2>/dev/null || jq -r '.changelog' version.json 2>/dev/null || echo "Pembaruan stabilitas dan performa.")
-          echo "CHANGELOG<<EOF" >> $GITHUB_OUTPUT
-          echo "$CHANGELOG" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
-
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
         with:
@@ -61,15 +55,75 @@ jobs:
           path: android/app/build/outputs/apk/debug/NovaBrowser-v*.apk
           if-no-files-found: error
 
-      - name: Upload Windows Setup Artifact
+  build-windows:
+    name: Compile Windows EXE + Setup
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Verify C# Compiler Exists
+        shell: cmd
+        run: |
+          if not exist "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" (
+            echo [ERROR] csc.exe tidak ditemukan di runner Windows!
+            exit /b 1
+          )
+          echo csc.exe ditemukan.
+
+      - name: Build NovaBrowser.exe
+        shell: cmd
+        run: call build.bat
+
+      - name: Build NovaBrowserSetup.exe (Installer)
+        shell: cmd
+        run: call installer\build_installer.bat
+
+      - name: Upload Windows Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: NovaBrowser-Setup-v${{ steps.get_version.outputs.VERSION }}-Windows
-          path: NovaBrowserSetup.exe
+          name: NovaBrowser-Windows
+          path: |
+            NovaBrowser.exe
+            NovaBrowserSetup.exe
           if-no-files-found: error
 
+  release:
+    name: Publish GitHub Release
+    if: github.ref == 'refs/heads/main'
+    needs: [ build, build-windows ]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Download All Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: rel
+          merge-multiple: true
+
+      - name: List Release Files
+        run: ls -la rel/
+
+      - name: Get Version and Changelog
+        id: get_version
+        run: |
+          VERSION=$(grep 'versionName' android/app/build.gradle | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          if [ -z "$VERSION" ]; then
+            VERSION="1.6.0"
+          fi
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
+          echo "Detected App Version: $VERSION"
+
+          CHANGELOG=$(python3 -c "import json; data=json.load(open('version.json')); print(data.get('changelog', 'Pembaruan stabilitas dan performa.'))" 2>/dev/null || echo "Pembaruan stabilitas dan performa.")
+          echo "CHANGELOG<<EOF" >> $GITHUB_OUTPUT
+          echo "$CHANGELOG" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+
       - name: Create or Update GitHub Release
-        if: github.ref == 'refs/heads/main'
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
@@ -88,8 +142,8 @@ jobs:
             - **Windows (Executable Saja)**: `NovaBrowser.exe` (Untuk pembaruan otomatis in-place)
             - **Android (APK)**: `NovaBrowser-v${{ steps.get_version.outputs.VERSION }}.apk`
           files: |
-            android/app/build/outputs/apk/debug/NovaBrowser-v*.apk
-            NovaBrowserSetup.exe
-            NovaBrowser.exe
+            rel/NovaBrowser-v*.apk
+            rel/NovaBrowserSetup.exe
+            rel/NovaBrowser.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
