@@ -49,6 +49,9 @@ namespace NovaBrowser {
         private ComboBox cmbProfile;
         private Button btnAddProfile;
         private bool isUpdatingProfileCombo = false;
+        private int dragTabIndex = -1;
+        private Point dragStartPoint;
+        private bool tabDragging = false;
 
         // Nav Bar
         private Panel pnlNav;
@@ -95,7 +98,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.6";
+        public const string APP_VERSION = "v1.7.7";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -158,6 +161,7 @@ namespace NovaBrowser {
                 AutoScroll = true,
                 Padding = new Padding(6, 4, 6, 0)
             };
+            pnlTabs.MouseWheel += PnlTabs_MouseWheel;
 
             btnNewTab = new Button() {
                 Text = "+",
@@ -497,6 +501,7 @@ namespace NovaBrowser {
                         BackColor = profColor
                     };
                     accentStrip.Click += (s, e) => SwitchToTab(tabIdx);
+                    AttachTabDragHandlers(accentStrip, tabIdx);
                     tabBtn.Controls.Add(accentStrip);
                 }
 
@@ -516,6 +521,8 @@ namespace NovaBrowser {
                 };
                 lblTab.Click += (s, e) => SwitchToTab(tabIdx);
                 tabBtn.Click += (s, e) => SwitchToTab(tabIdx);
+                AttachTabDragHandlers(lblTab, tabIdx);
+                AttachTabDragHandlers(tabBtn, tabIdx);
 
                 Button btnClose = new Button() {
                     Text = "✕",
@@ -539,6 +546,66 @@ namespace NovaBrowser {
             pnlTabs.Controls.Add(cmbProfile);
             pnlTabs.Controls.Add(btnAddProfile);
             pnlTabs.ResumeLayout();
+            HookTabWheel(pnlTabs);
+        }
+
+        private void PnlTabs_MouseWheel(object sender, MouseEventArgs e) {
+            var h = pnlTabs.HorizontalScroll;
+            if (!h.Enabled || h.Maximum <= h.Minimum) return;
+            int notches = Math.Max(1, Math.Abs(e.Delta) / 120);
+            int step = 60 * notches;
+            int maxScroll = Math.Max(h.Minimum, h.Maximum - h.LargeChange + 1);
+            int newVal = h.Value - Math.Sign(e.Delta) * step;
+            if (newVal < h.Minimum) newVal = h.Minimum;
+            if (newVal > maxScroll) newVal = maxScroll;
+            pnlTabs.AutoScrollPosition = new Point(newVal, 0);
+        }
+
+        private void HookTabWheel(Control root) {
+            foreach (Control c in root.Controls) {
+                c.MouseWheel -= PnlTabs_MouseWheel;
+                c.MouseWheel += PnlTabs_MouseWheel;
+                if (c.HasChildren) {
+                    HookTabWheel(c);
+                }
+            }
+        }
+
+        private void AttachTabDragHandlers(Control ctrl, int tabIdx) {
+            ctrl.MouseDown += (s, e) => {
+                if (e.Button != MouseButtons.Left) return;
+                dragTabIndex = tabIdx;
+                dragStartPoint = Cursor.Position;
+                tabDragging = false;
+            };
+            ctrl.MouseMove += (s, e) => {
+                if (dragTabIndex < 0 || e.Button != MouseButtons.Left) return;
+                Point cur = Cursor.Position;
+                if (!tabDragging) {
+                    if (Math.Abs(cur.X - dragStartPoint.X) <= 5 && Math.Abs(cur.Y - dragStartPoint.Y) <= 5) return;
+                    tabDragging = true;
+                }
+                int contentX = pnlTabs.PointToClient(cur).X - pnlTabs.AutoScrollPosition.X;
+                int target = contentX / 163;
+                if (target < 0) target = 0;
+                if (target >= tabs.Count) target = tabs.Count - 1;
+                if (target != dragTabIndex) {
+                    BrowserTab activeRef = ActiveTab;
+                    var moving = tabs[dragTabIndex];
+                    tabs.RemoveAt(dragTabIndex);
+                    tabs.Insert(target, moving);
+                    activeTabIndex = activeRef != null ? tabs.IndexOf(activeRef) : target;
+                    dragTabIndex = target;
+                    RebuildTabBar();
+                }
+            };
+            ctrl.MouseUp += (s, e) => {
+                if (tabDragging) {
+                    tabDragging = false;
+                    dragTabIndex = -1;
+                    RebuildTabBar();
+                }
+            };
         }
 
         private void NavigateToOmnibox() {
