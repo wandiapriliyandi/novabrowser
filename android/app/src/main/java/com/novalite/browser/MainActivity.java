@@ -370,14 +370,7 @@ public class MainActivity extends Activity {
         Button btnProfile = findViewById(R.id.btnProfile);
         Button btnVpn = findViewById(R.id.btnVpn);
         if (btnProfile != null) {
-            String activeId = ProfileManager.getActiveProfileId(this);
-            String activeName = ProfileManager.getActiveProfileName(this);
-            btnProfile.setText("👤 " + activeName);
-            if (!ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(activeId)) {
-                int profColor = ProfileManager.getProfileColor(activeId);
-                btnProfile.setBackgroundColor(ProfileManager.blendColor(0xFF1E293B, profColor, 0.55f));
-                btnProfile.setTextColor(0xFFFFFFFF);
-            }
+            updateProfileIndicator();
             btnProfile.setOnClickListener(v -> showProfileDialog());
         }
         if (btnVpn != null) {
@@ -406,6 +399,22 @@ public class MainActivity extends Activity {
         btnVpn.setTextColor(active ? 0xFFFFFFFF : 0xFFCBD5E1);
     }
 
+    private void updateProfileIndicator() {
+        Button btnProfile = findViewById(R.id.btnProfile);
+        if (btnProfile == null) return;
+        String activeId = ProfileManager.getActiveProfileId(this);
+        String activeName = ProfileManager.getActiveProfileName(this);
+        btnProfile.setText("👤 " + activeName);
+        if (!ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(activeId)) {
+            int profColor = ProfileManager.getProfileColor(activeId);
+            btnProfile.setBackgroundColor(ProfileManager.blendColor(0xFF1E293B, profColor, 0.55f));
+            btnProfile.setTextColor(0xFFFFFFFF);
+        } else {
+            btnProfile.setBackgroundColor(0xFF1E293B);
+            btnProfile.setTextColor(0xFFCBD5E1);
+        }
+    }
+
     private void showProfileDialog() {
         List<ProfileManager.ProfileItem> profiles = ProfileManager.getProfiles(this);
         String activeId = ProfileManager.getActiveProfileId(this);
@@ -423,12 +432,79 @@ public class MainActivity extends Activity {
                         showCreateProfileDialog();
                     } else {
                         ProfileManager.ProfileItem chosen = profiles.get(which);
-                        if (!chosen.id.equals(activeId)) {
-                            switchToProfile(chosen.id, chosen.name);
+                        if (ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(chosen.id)) {
+                            if (!chosen.id.equals(activeId)) {
+                                switchToProfile(chosen.id, chosen.name);
+                            }
+                        } else {
+                            showProfileActionsDialog(chosen, chosen.id.equals(activeId));
                         }
                     }
                 })
                 .setNegativeButton("Tutup", null)
+                .show();
+    }
+
+    private void showProfileActionsDialog(ProfileManager.ProfileItem profile, boolean isActive) {
+        String[] actions = isActive
+                ? new String[] { "Ganti Nama", "Hapus Profil" }
+                : new String[] { "Beralih ke Profil Ini", "Ganti Nama", "Hapus Profil" };
+
+        new AlertDialog.Builder(this)
+                .setTitle(profile.name)
+                .setItems(actions, (dialog, which) -> {
+                    String action = actions[which];
+                    if ("Beralih ke Profil Ini".equals(action)) {
+                        switchToProfile(profile.id, profile.name);
+                    } else if ("Ganti Nama".equals(action)) {
+                        showRenameProfileDialog(profile);
+                    } else if ("Hapus Profil".equals(action)) {
+                        showDeleteProfileDialog(profile);
+                    }
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void showRenameProfileDialog(ProfileManager.ProfileItem profile) {
+        final EditText input = new EditText(this);
+        input.setText(profile.name);
+        input.setSelection(profile.name.length());
+        new AlertDialog.Builder(this)
+                .setTitle("Ganti Nama Profil")
+                .setView(input)
+                .setPositiveButton("Simpan", (dialog, which) -> {
+                    if (!ProfileManager.renameProfile(this, profile.id, input.getText().toString())) {
+                        Toast.makeText(this, "Nama profil kosong atau sudah ada", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    updateProfileIndicator();
+                    Toast.makeText(this, "Nama profil diubah", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Batal", null)
+                .show();
+    }
+
+    private void showDeleteProfileDialog(ProfileManager.ProfileItem profile) {
+        if (ProfileManager.DEFAULT_PROFILE_ID.equalsIgnoreCase(profile.id)) {
+            Toast.makeText(this, "Profil Default tidak dapat dihapus", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (profile.id.equals(ProfileManager.getActiveProfileId(this))) {
+            Toast.makeText(this, "Tidak dapat menghapus profil yang sedang aktif. Beralih ke profil lain terlebih dahulu.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Hapus Profil")
+                .setMessage("Hapus profil '" + profile.name + "'?")
+                .setPositiveButton("Hapus", (dialog, which) -> {
+                    if (ProfileManager.deleteProfile(this, profile.id)) {
+                        Toast.makeText(this, "Profil dihapus", Toast.LENGTH_SHORT).show();
+                    } else {
+                        Toast.makeText(this, "Gagal menghapus profil", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Batal", null)
                 .show();
     }
 
@@ -465,6 +541,7 @@ public class MainActivity extends Activity {
                 WebStorage.getInstance().deleteAllData();
             } catch (Exception ignored) {}
             loadHistory();
+            updateProfileIndicator();
             if (suggestAdapter != null) {
                 suggestAdapter.notifyDataSetChanged();
             }

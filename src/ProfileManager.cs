@@ -139,9 +139,71 @@ namespace NovaBrowser {
                 }
                 string targetDir = Path.Combine(ProfilesDirectory, createdName);
                 Directory.CreateDirectory(targetDir);
+                WriteColorMeta(targetDir, ComputeProfileColorIndex(createdName));
                 return true;
             } catch (Exception ex) {
                 errorMessage = "Gagal membuat profil: " + ex.Message;
+                return false;
+            }
+        }
+
+        public static bool RenameProfile(string oldName, string rawNewName, out string newName, out string errorMessage) {
+            newName = SanitizeProfileName(rawNewName);
+            errorMessage = string.Empty;
+            if (string.IsNullOrWhiteSpace(oldName) ||
+                string.Equals(oldName.Trim(), "Default", StringComparison.OrdinalIgnoreCase)) {
+                errorMessage = "Profil Default tidak dapat diubah namanya.";
+                return false;
+            }
+            if (string.IsNullOrEmpty(newName)) {
+                errorMessage = "Nama profil baru tidak valid atau kosong.";
+                return false;
+            }
+            string[] existing = GetAvailableProfiles();
+            for (int i = 0; i < existing.Length; i++) {
+                if (string.Equals(existing[i], newName, StringComparison.OrdinalIgnoreCase)) {
+                    errorMessage = "Profil '" + newName + "' sudah ada.";
+                    return false;
+                }
+            }
+            string oldDir = Path.Combine(ProfilesDirectory, oldName.Trim());
+            string newDir = Path.Combine(ProfilesDirectory, newName);
+            if (!Directory.Exists(oldDir)) {
+                errorMessage = "Folder profil '" + oldName + "' tidak ditemukan.";
+                return false;
+            }
+            try {
+                Directory.Move(oldDir, newDir);
+                return true;
+            } catch (IOException ex) {
+                errorMessage = "Gagal memindahkan folder profil (mungkin masih digunakan): " + ex.Message;
+                return false;
+            } catch (Exception ex) {
+                errorMessage = "Gagal mengubah nama profil: " + ex.Message;
+                return false;
+            }
+        }
+
+        public static bool DeleteProfile(string profileName, out string errorMessage) {
+            errorMessage = string.Empty;
+            if (string.IsNullOrWhiteSpace(profileName) ||
+                string.Equals(profileName.Trim(), "Default", StringComparison.OrdinalIgnoreCase)) {
+                errorMessage = "Profil Default tidak dapat dihapus.";
+                return false;
+            }
+            string targetDir = Path.Combine(ProfilesDirectory, profileName.Trim());
+            if (!Directory.Exists(targetDir)) {
+                errorMessage = "Folder profil '" + profileName + "' tidak ditemukan.";
+                return false;
+            }
+            try {
+                Directory.Delete(targetDir, true);
+                return true;
+            } catch (IOException ex) {
+                errorMessage = "Gagal menghapus folder profil (mungkin masih digunakan): " + ex.Message;
+                return false;
+            } catch (Exception ex) {
+                errorMessage = "Gagal menghapus profil: " + ex.Message;
                 return false;
             }
         }
@@ -184,19 +246,52 @@ namespace NovaBrowser {
             Color.FromArgb(34, 211, 238)   // Cyan
         };
 
-        public static Color GetProfileColor(string profileName) {
-            if (string.IsNullOrWhiteSpace(profileName) ||
-                string.Equals(profileName.Trim(), "Default", StringComparison.OrdinalIgnoreCase)) {
-                return Color.FromArgb(51, 65, 85); // Netral bawaan tema
-            }
-
+        private static int ComputeProfileColorIndex(string profileName) {
             string normalized = profileName.Trim().ToLowerInvariant();
             uint hash = 2166136261u;
             for (int i = 0; i < normalized.Length; i++) {
                 hash ^= (uint)normalized[i];
                 hash *= 16777619u;
             }
-            int index = (int)(hash % (uint)ProfilePalette.Length);
+            return (int)(hash % (uint)ProfilePalette.Length);
+        }
+
+        private static void WriteColorMeta(string profileDir, int colorIndex) {
+            try {
+                if (Directory.Exists(profileDir)) {
+                    File.WriteAllText(Path.Combine(profileDir, "profile.meta"), "colorIndex=" + colorIndex);
+                }
+            } catch {
+                // Best-effort metadata write
+            }
+        }
+
+        public static Color GetProfileColor(string profileName) {
+            if (string.IsNullOrWhiteSpace(profileName) ||
+                string.Equals(profileName.Trim(), "Default", StringComparison.OrdinalIgnoreCase)) {
+                return Color.FromArgb(51, 65, 85); // Netral bawaan tema
+            }
+
+            string trimmed = profileName.Trim();
+            string profileDir = Path.Combine(ProfilesDirectory, trimmed);
+            string metaPath = Path.Combine(profileDir, "profile.meta");
+            try {
+                if (File.Exists(metaPath)) {
+                    string content = File.ReadAllText(metaPath).Trim();
+                    if (content.StartsWith("colorIndex=", StringComparison.OrdinalIgnoreCase)) {
+                        int parsed;
+                        if (int.TryParse(content.Substring("colorIndex=".Length).Trim(), out parsed) &&
+                            parsed >= 0 && parsed < ProfilePalette.Length) {
+                            return ProfilePalette[parsed];
+                        }
+                    }
+                }
+            } catch {
+                // Fallback to FNV-1a hash
+            }
+
+            int index = ComputeProfileColorIndex(trimmed);
+            WriteColorMeta(profileDir, index);
             return ProfilePalette[index];
         }
 

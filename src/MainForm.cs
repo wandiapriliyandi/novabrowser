@@ -48,6 +48,8 @@ namespace NovaBrowser {
         private Button btnNewTab;
         private ComboBox cmbProfile;
         private Button btnAddProfile;
+        private Button btnRenameProfile;
+        private Button btnDeleteProfile;
         private bool isUpdatingProfileCombo = false;
         private int dragTabIndex = -1;
         private Point dragStartPoint;
@@ -98,7 +100,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.8";
+        public const string APP_VERSION = "v1.7.9";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -197,6 +199,32 @@ namespace NovaBrowser {
             };
             btnAddProfile.FlatAppearance.BorderSize = 0;
             btnAddProfile.Click += (s, e) => ShowCreateProfileDialog();
+
+            btnRenameProfile = new Button() {
+                Text = "✎",
+                Width = 26,
+                Height = 22,
+                BackColor = Color.FromArgb(51, 65, 85),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f),
+                Margin = new Padding(0, 3, 2, 0)
+            };
+            btnRenameProfile.FlatAppearance.BorderSize = 0;
+            btnRenameProfile.Click += (s, e) => ShowRenameProfileDialog();
+
+            btnDeleteProfile = new Button() {
+                Text = "🗑",
+                Width = 26,
+                Height = 22,
+                BackColor = Color.FromArgb(51, 65, 85),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f),
+                Margin = new Padding(0, 3, 4, 0)
+            };
+            btnDeleteProfile.FlatAppearance.BorderSize = 0;
+            btnDeleteProfile.Click += (s, e) => ShowDeleteProfileDialog();
 
             // 2. Navigation Bar
             pnlNav = new Panel() {
@@ -545,6 +573,8 @@ namespace NovaBrowser {
             pnlTabs.Controls.Add(btnNewTab);
             pnlTabs.Controls.Add(cmbProfile);
             pnlTabs.Controls.Add(btnAddProfile);
+            pnlTabs.Controls.Add(btnRenameProfile);
+            pnlTabs.Controls.Add(btnDeleteProfile);
             pnlTabs.ResumeLayout();
             HookTabWheel(pnlTabs);
         }
@@ -946,6 +976,126 @@ namespace NovaBrowser {
                     SwitchProfile();
                 }
             }
+        }
+
+        private void ShowRenameProfileDialog() {
+            if (cmbProfile == null || cmbProfile.SelectedItem == null) return;
+            string oldName = cmbProfile.SelectedItem.ToString();
+            if (string.IsNullOrWhiteSpace(oldName) ||
+                string.Equals(oldName.Trim(), "Default", StringComparison.OrdinalIgnoreCase)) {
+                MessageBox.Show(this, "Profil Default tidak dapat diubah namanya.", "Ganti Nama Profil", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            bool hasOpenTabs = tabs.Any(t => string.Equals(t.ProfileName, oldName, StringComparison.OrdinalIgnoreCase));
+            if (hasOpenTabs) {
+                MessageBox.Show(this, "Profil '" + oldName + "' sedang digunakan oleh tab terbuka. Harap tutup tab profil ini terlebih dahulu sebelum mengubah nama profil.", "Ganti Nama Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using (Form dlg = new Form()) {
+                dlg.Text = "Ganti Nama Profil";
+                dlg.Width = 340;
+                dlg.Height = 145;
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.BackColor = Color.FromArgb(30, 41, 59);
+                dlg.ForeColor = Color.White;
+
+                Label lbl = new Label() {
+                    Text = "Nama baru untuk profil '" + oldName + "':",
+                    Left = 14,
+                    Top = 14,
+                    Width = 290,
+                    Font = new Font("Segoe UI", 9f)
+                };
+                TextBox txt = new TextBox() {
+                    Left = 14,
+                    Top = 38,
+                    Width = 296,
+                    Font = new Font("Segoe UI", 9.5f),
+                    Text = oldName
+                };
+                txt.SelectAll();
+                Button btnOk = new Button() {
+                    Text = "Simpan",
+                    Left = 150,
+                    Top = 72,
+                    Width = 75,
+                    DialogResult = DialogResult.OK,
+                    BackColor = Color.FromArgb(14, 116, 144),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat
+                };
+                Button btnCancel = new Button() {
+                    Text = "Batal",
+                    Left = 235,
+                    Top = 72,
+                    Width = 75,
+                    DialogResult = DialogResult.Cancel,
+                    BackColor = Color.FromArgb(51, 65, 85),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat
+                };
+
+                dlg.Controls.Add(lbl);
+                dlg.Controls.Add(txt);
+                dlg.Controls.Add(btnOk);
+                dlg.Controls.Add(btnCancel);
+                dlg.AcceptButton = btnOk;
+                dlg.CancelButton = btnCancel;
+
+                if (dlg.ShowDialog(this) == DialogResult.OK) {
+                    string newName;
+                    string err;
+                    if (!ProfileManager.RenameProfile(oldName, txt.Text, out newName, out err)) {
+                        MessageBox.Show(this, err, "Ganti Nama Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    if (string.Equals(CurrentProfileManager.CurrentProfile, oldName, StringComparison.OrdinalIgnoreCase)) {
+                        CurrentProfileManager = new ProfileManager(newName);
+                        BookmarkHistory = new BookmarkHistoryManager(CurrentProfileManager.GetUserDataFolder());
+                    }
+                    BrowserTab.RenameProfileEnvCache(oldName, newName);
+                    RefreshProfileComboBox(newName);
+                    UpdateProfileAccent(newName);
+                    RebuildTabBar();
+                }
+            }
+        }
+
+        private void ShowDeleteProfileDialog() {
+            if (cmbProfile == null || cmbProfile.SelectedItem == null) return;
+            string targetName = cmbProfile.SelectedItem.ToString();
+            if (string.IsNullOrWhiteSpace(targetName) ||
+                string.Equals(targetName.Trim(), "Default", StringComparison.OrdinalIgnoreCase)) {
+                MessageBox.Show(this, "Profil Default tidak dapat dihapus.", "Hapus Profil", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (string.Equals(CurrentProfileManager.CurrentProfile, targetName, StringComparison.OrdinalIgnoreCase)) {
+                MessageBox.Show(this, "Tidak dapat menghapus profil yang sedang aktif. Beralih ke profil lain terlebih dahulu.", "Hapus Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            bool hasOpenTabs = tabs.Any(t => string.Equals(t.ProfileName, targetName, StringComparison.OrdinalIgnoreCase));
+            if (hasOpenTabs) {
+                MessageBox.Show(this, "Profil '" + targetName + "' sedang digunakan oleh tab terbuka. Harap tutup tab profil ini terlebih dahulu sebelum menghapus profil.", "Hapus Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            DialogResult confirm = MessageBox.Show(
+                this,
+                "Hapus profil '" + targetName + "' beserta seluruh data dan riwayatnya?",
+                "Konfirmasi Hapus Profil",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Warning);
+            if (confirm != DialogResult.Yes) return;
+
+            string err;
+            if (!ProfileManager.DeleteProfile(targetName, out err)) {
+                MessageBox.Show(this, err, "Hapus Profil", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            RefreshProfileComboBox(CurrentProfileManager.CurrentProfile);
         }
 
         private void SwitchProfile() {

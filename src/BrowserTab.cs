@@ -10,6 +10,26 @@ namespace NovaBrowser {
     public class BrowserTab : UserControl {
         private static System.Collections.Generic.Dictionary<string, CoreWebView2Environment> envCache = new System.Collections.Generic.Dictionary<string, CoreWebView2Environment>();
 
+        public static void RenameProfileEnvCache(string oldName, string newName) {
+            if (string.IsNullOrWhiteSpace(oldName) || string.IsNullOrWhiteSpace(newName)) return;
+            string oldPrefix = oldName.Trim() + "_";
+            string newPrefix = newName.Trim() + "_";
+            lock (envCache) {
+                var keysToMove = new System.Collections.Generic.List<string>();
+                foreach (var key in envCache.Keys) {
+                    if (key.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)) {
+                        keysToMove.Add(key);
+                    }
+                }
+                foreach (var oldKey in keysToMove) {
+                    var env = envCache[oldKey];
+                    envCache.Remove(oldKey);
+                    string newKey = newPrefix + oldKey.Substring(oldPrefix.Length);
+                    envCache[newKey] = env;
+                }
+            }
+        }
+
         private WebView2 webView;
         private MainForm mainForm;
         private ProfileManager profileManager;

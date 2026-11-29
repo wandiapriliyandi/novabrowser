@@ -150,6 +150,30 @@ public class ProfileManager {
         return removed;
     }
 
+    public static boolean renameProfile(Context context, String profileId, String newName) {
+        if (profileId == null || DEFAULT_PROFILE_ID.equalsIgnoreCase(profileId)) return false;
+        if (newName == null) return false;
+        String cleanName = newName.trim();
+        if (cleanName.isEmpty()) return false;
+
+        List<ProfileItem> list = getProfiles(context);
+        for (ProfileItem item : list) {
+            if (!item.id.equals(profileId) && item.name.equalsIgnoreCase(cleanName)) {
+                return false;
+            }
+        }
+        boolean updated = false;
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).id.equals(profileId)) {
+                list.set(i, new ProfileItem(profileId, cleanName));
+                updated = true;
+                break;
+            }
+        }
+        if (updated) saveProfiles(context, list);
+        return updated;
+    }
+
     private static final int[] PROFILE_PALETTE = new int[] {
         0xFF38BDF8, // Sky Blue
         0xFF34D399, // Emerald
