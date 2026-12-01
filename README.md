@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.10.12` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.10.13` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.10.12-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.10.13-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,16 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.10.12` (Rilis Saat Ini)
+### Versi `v1.10.13` (Rilis Saat Ini)
+- **Ekstensi GLOBAL untuk Semua Profil (PC)**:
+  - Daftar ekstensi menjadi **satu registry bersama** di root data NovaBrowser (`extensions.json` + folder `extensions` + `extensions-state.json` di `%LocalAppData%\NovaBrowser`, **di luar** folder `profiles`), dikelola dari panel **🧩 Ext** profil mana pun.
+  - Pasang ekstensi dari profil mana pun -> langsung terdaftar & berjalan di **semua profil yang ada**; **profil baru** yang dibuat sesudahnya otomatis ikut memuat daftar global saat pertama start.
+  - **Enable/disable & hapus** dari profil mana pun berlaku untuk semua profil (satu daftar, satu keadaan — keadaan enable tersimpan global dan diterapkan saat ekstensi dimuat di tiap profil).
+  - **Migrasi otomatis**: ekstensi per profil lama (termasuk *Muse from Meta* di profil Default, folder `extensions\muse-from-meta`) digabungkan ke registry global **tanpa dobel**; file per profil lama ditinggal sebagai fallback baca-saja, tidak dihapus.
+  - Side panel + tombol **▶ Run** (v1.10.12) tetap bekerja dari profil mana pun untuk ekstensi global.
+  - Keadaan ekstensi per `WebView2` environment tetap dimuat per profil seperti biasa (`AddBrowserExtension` dipanggil untuk tiap environment profil dengan folder yang sama) — sesi/data ekstensi per profil tetap terpisah; yang global adalah daftar & pemasangannya.
+
+### Versi `v1.10.12`
 - **Side Panel & Tombol `▶ Run` Ekstensi (PC)**:
   - Side Panel di sisi kanan jendela (lebar awal 360px, dapat digeser dengan splitter, tombol **◨ Panel** di bar navigasi).
   - `WebView2` side panel memakai `CoreWebView2Environment` profil aktif dan otomatis mengikuti pergantian profil/tab/slot split tanpa mengganggu Split View.

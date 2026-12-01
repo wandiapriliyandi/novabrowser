@@ -38,6 +38,29 @@ namespace NovaBrowser {
             }
         }
 
+        public static string AppDataRoot {
+            get {
+                string profilesDir = ProfilesDirectory;
+                try {
+                    string parent = Path.GetDirectoryName(profilesDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (!string.IsNullOrEmpty(parent)) return parent;
+                } catch { }
+                return profilesDir;
+            }
+        }
+
+        public static string GlobalExtensionsDirectory {
+            get { return Path.Combine(AppDataRoot, "extensions"); }
+        }
+
+        public static string GlobalExtensionsRegistryPath {
+            get { return Path.Combine(AppDataRoot, "extensions.json"); }
+        }
+
+        public static string GlobalExtensionsStatePath {
+            get { return Path.Combine(AppDataRoot, "extensions-state.json"); }
+        }
+
         public string CurrentProfile { get; set; }
         public string ProxyServer { get; set; }
         public bool DisableWebSecurity { get; set; }

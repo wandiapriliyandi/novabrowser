@@ -9,19 +9,31 @@ using Microsoft.Web.WebView2.Core;
 
 namespace NovaBrowser {
     /// <summary>
-    /// Mengelola ekstensi Chrome (unpacked) per profil pada WebView2.
+    /// Mengelola ekstensi Chrome (unpacked) pada WebView2.
+    /// Sejak v1.10.13 daftar ekstensi bersifat GLOBAL untuk semua profil:
+    /// satu registry bersama di root data NovaBrowser (di luar folder profil).
+    /// Keadaan ekstensi per WebView2 environment tetap dimuat per profil.
     /// </summary>
     public static class ExtensionManager {
         private static readonly object syncLock = new object();
         private static readonly Dictionary<string, HashSet<string>> loadedInProcess =
             new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        private static bool migrationDone = false;
+
+        public static string GetGlobalRegistryPath() {
+            return ProfileManager.GlobalExtensionsRegistryPath;
+        }
+
+        public static string GetGlobalExtensionsRoot() {
+            return ProfileManager.GlobalExtensionsDirectory;
+        }
 
         public static string GetRegistryPath(string userDataFolder) {
-            return Path.Combine(userDataFolder, "extensions.json");
+            return GetGlobalRegistryPath();
         }
 
         public static string GetExtensionsRoot(string userDataFolder) {
-            return Path.Combine(userDataFolder, "extensions");
+            return GetGlobalExtensionsRoot();
         }
 
         private static HashSet<string> GetLoadedSet(string userDataFolder) {
@@ -36,9 +48,9 @@ namespace NovaBrowser {
         }
 
         public static List<string> LoadRegistry(string userDataFolder) {
+            EnsureMigration();
             var result = new List<string>();
-            if (string.IsNullOrEmpty(userDataFolder)) return result;
-            string path = GetRegistryPath(userDataFolder);
+            string path = GetGlobalRegistryPath();
             if (!File.Exists(path)) return result;
 
             try {
@@ -50,11 +62,206 @@ namespace NovaBrowser {
         }
 
         public static void SaveRegistry(string userDataFolder, List<string> folders) {
-            if (string.IsNullOrEmpty(userDataFolder)) return;
-            Directory.CreateDirectory(userDataFolder);
-            string path = GetRegistryPath(userDataFolder);
+            string path = GetGlobalRegistryPath();
+            string dir = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             string json = SerializeJsonStringArray(folders);
             File.WriteAllText(path, json, Encoding.UTF8);
+        }
+
+        private static void AddUnique(List<string> list, string item) {
+            if (string.IsNullOrEmpty(item)) return;
+            for (int i = 0; i < list.Count; i++) {
+                if (string.Equals(list[i], item, StringComparison.OrdinalIgnoreCase)) return;
+            }
+            list.Add(item);
+        }
+
+        private static string MigrateOneFolder(string folder, string globalRoot) {
+            if (string.IsNullOrWhiteSpace(folder)) return null;
+            if (!Directory.Exists(folder)) return null;
+            if (!File.Exists(Path.Combine(folder, "manifest.json"))) return null;
+
+            string full = Path.GetFullPath(folder);
+            string globalFull = Path.GetFullPath(globalRoot);
+            if (full.StartsWith(globalFull, StringComparison.OrdinalIgnoreCase)) {
+                return full;
+            }
+
+            string baseName = SanitizeFolderName(Path.GetFileName(full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+            if (string.IsNullOrEmpty(baseName)) baseName = "extension";
+            string dest = Path.Combine(globalRoot, baseName);
+            if (Directory.Exists(dest)) {
+                // Nama sama di folder global dianggap ekstensi yang sama: jangan dobel.
+                return dest;
+            }
+            Directory.CreateDirectory(globalRoot);
+            CopyDirectoryRecursive(full, dest);
+            return dest;
+        }
+
+        /// <summary>
+        /// Migrasi sekali per proses: gabungkan registry global yang ada +
+        /// registry per profil lama dari SEMUA profil + folder ekstensi yang
+        /// ditemukan di folder extensions tiap profil ke registry global,
+        /// tanpa dobel. File per profil lama tidak dihapus (fallback baca-saja).
+        /// </summary>
+        private static void EnsureMigration() {
+            lock (syncLock) {
+                if (migrationDone) return;
+                migrationDone = true;
+            }
+            try {
+                string globalRoot = GetGlobalExtensionsRoot();
+                var merged = new List<string>();
+
+                string globalPath = GetGlobalRegistryPath();
+                if (File.Exists(globalPath)) {
+                    try {
+                        var existing = ParseJsonStringArray(File.ReadAllText(globalPath, Encoding.UTF8));
+                        for (int i = 0; i < existing.Count; i++) {
+                            string migrated = MigrateOneFolder(existing[i], globalRoot);
+                            if (migrated != null) AddUnique(merged, migrated);
+                        }
+                    } catch { }
+                }
+
+                string profilesDir = null;
+                try { profilesDir = ProfileManager.ProfilesDirectory; } catch { }
+                if (!string.IsNullOrEmpty(profilesDir) && Directory.Exists(profilesDir)) {
+                    string[] profileDirs = new string[0];
+                    try { profileDirs = Directory.GetDirectories(profilesDir); } catch { }
+                    for (int p = 0; p < profileDirs.Length; p++) {
+                        string legacyRegistry = Path.Combine(profileDirs[p], "extensions.json");
+                        if (File.Exists(legacyRegistry)) {
+                            try {
+                                var entries = ParseJsonStringArray(File.ReadAllText(legacyRegistry, Encoding.UTF8));
+                                for (int i = 0; i < entries.Count; i++) {
+                                    string migrated = MigrateOneFolder(entries[i], globalRoot);
+                                    if (migrated != null) AddUnique(merged, migrated);
+                                }
+                            } catch { }
+                        }
+                        string legacyRoot = Path.Combine(profileDirs[p], "extensions");
+                        if (Directory.Exists(legacyRoot)) {
+                            string[] subDirs = new string[0];
+                            try { subDirs = Directory.GetDirectories(legacyRoot); } catch { }
+                            for (int s = 0; s < subDirs.Length; s++) {
+                                try {
+                                    string migrated = MigrateOneFolder(subDirs[s], globalRoot);
+                                    if (migrated != null) AddUnique(merged, migrated);
+                                } catch { }
+                            }
+                        }
+                    }
+                }
+
+                SaveRegistry(null, merged);
+            } catch {
+                // Migrasi bersifat best-effort: kegagalan tidak boleh menghentikan browser.
+            }
+        }
+
+        public static bool GetGlobalEnabled(string folder, bool defaultValue) {
+            if (string.IsNullOrEmpty(folder)) return defaultValue;
+            var map = LoadStateMap();
+            bool value;
+            if (TryGetState(map, folder, out value)) return value;
+            return defaultValue;
+        }
+
+        public static void SetGlobalEnabled(string folder, bool enabled) {
+            if (string.IsNullOrEmpty(folder)) return;
+            var map = LoadStateMap();
+            SetState(map, folder, enabled);
+            SaveStateMap(map);
+        }
+
+        public static void RemoveGlobalEnabled(string folder) {
+            if (string.IsNullOrEmpty(folder)) return;
+            var map = LoadStateMap();
+            for (int i = map.Count - 1; i >= 0; i--) {
+                if (string.Equals(map[i].Key, folder, StringComparison.OrdinalIgnoreCase)) {
+                    map.RemoveAt(i);
+                }
+            }
+            SaveStateMap(map);
+        }
+
+        private static bool TryGetState(List<KeyValuePair<string, bool>> map, string folder, out bool value) {
+            for (int i = 0; i < map.Count; i++) {
+                if (string.Equals(map[i].Key, folder, StringComparison.OrdinalIgnoreCase)) {
+                    value = map[i].Value;
+                    return true;
+                }
+            }
+            value = false;
+            return false;
+        }
+
+        private static void SetState(List<KeyValuePair<string, bool>> map, string folder, bool enabled) {
+            for (int i = 0; i < map.Count; i++) {
+                if (string.Equals(map[i].Key, folder, StringComparison.OrdinalIgnoreCase)) {
+                    map[i] = new KeyValuePair<string, bool>(map[i].Key, enabled);
+                    return;
+                }
+            }
+            map.Add(new KeyValuePair<string, bool>(folder, enabled));
+        }
+
+        private static List<KeyValuePair<string, bool>> LoadStateMap() {
+            var map = new List<KeyValuePair<string, bool>>();
+            try {
+                string path = ProfileManager.GlobalExtensionsStatePath;
+                if (!File.Exists(path)) return map;
+                string json = File.ReadAllText(path, Encoding.UTF8);
+                int i = 0;
+                int n = json.Length;
+                while (i < n) {
+                    if (json[i] == '"') {
+                        int endQ;
+                        string key = ReadJsonString(json, i, out endQ);
+                        int j = SkipWhitespace(json, endQ + 1);
+                        if (j < n && json[j] == ':') {
+                            j = SkipWhitespace(json, j + 1);
+                            if (j + 4 <= n && string.Compare(json.Substring(j, 4), "true", StringComparison.OrdinalIgnoreCase) == 0) {
+                                SetState(map, key, true);
+                                i = j + 4;
+                                continue;
+                            }
+                            if (j + 5 <= n && string.Compare(json.Substring(j, 5), "false", StringComparison.OrdinalIgnoreCase) == 0) {
+                                SetState(map, key, false);
+                                i = j + 5;
+                                continue;
+                            }
+                        }
+                        i = endQ + 1;
+                    } else {
+                        i++;
+                    }
+                }
+            } catch { }
+            return map;
+        }
+
+        private static void SaveStateMap(List<KeyValuePair<string, bool>> map) {
+            try {
+                string path = ProfileManager.GlobalExtensionsStatePath;
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                var sb = new StringBuilder();
+                sb.Append("{\n");
+                for (int i = 0; i < map.Count; i++) {
+                    sb.Append("  \"");
+                    sb.Append(EscapeJsonString(map[i].Key));
+                    sb.Append("\": ");
+                    sb.Append(map[i].Value ? "true" : "false");
+                    if (i < map.Count - 1) sb.Append(",");
+                    sb.Append("\n");
+                }
+                sb.Append("}");
+                File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
+            } catch { }
         }
 
         public static async Task EnsureProfileExtensionsLoadedAsync(CoreWebView2Profile profile, string userDataFolder) {
@@ -82,12 +289,33 @@ namespace NovaBrowser {
                 }
                 if (alreadyTracked) continue;
 
-                // Jika profil WebView2 sudah memuat ekstensi ini (persisten), tetap tandai di proses ini.
+                // Folder global yang sama dimuat ke environment tiap profil seperti biasa.
+                CoreWebView2BrowserExtension added = null;
                 try {
-                    await profile.AddBrowserExtensionAsync(folder);
+                    added = await profile.AddBrowserExtensionAsync(folder);
                 } catch {
                     // Abaikan jika sudah terpasang atau gagal memuat agar tab tetap berjalan.
                 }
+
+                // Terapkan keadaan enable GLOBAL (satu keadaan untuk semua profil).
+                bool wantEnabled = GetGlobalEnabled(folder, true);
+                try {
+                    CoreWebView2BrowserExtension target = added;
+                    if (target == null) {
+                        var all = await profile.GetBrowserExtensionsAsync();
+                        for (int i = 0; i < all.Count; i++) {
+                            string resolved = ResolveExtensionFolder(all[i], userDataFolder);
+                            if (!string.IsNullOrEmpty(resolved) &&
+                                string.Equals(resolved, folder, StringComparison.OrdinalIgnoreCase)) {
+                                target = all[i];
+                                break;
+                            }
+                        }
+                    }
+                    if (target != null && target.IsEnabled != wantEnabled) {
+                        await target.EnableAsync(wantEnabled);
+                    }
+                } catch { }
 
                 lock (syncLock) {
                     loadedSet.Add(folder);
@@ -106,6 +334,32 @@ namespace NovaBrowser {
             string manifestPath = Path.Combine(sourceFolder, "manifest.json");
             if (!File.Exists(manifestPath)) {
                 throw new InvalidOperationException("File manifest.json tidak ditemukan di root folder ekstensi.");
+            }
+
+            EnsureMigration();
+
+            // Folder sumber yang sudah berada di folder global dipakai apa adanya (tanpa salinan dobel).
+            string globalRootFull = Path.GetFullPath(GetGlobalExtensionsRoot());
+            string sourceFull = Path.GetFullPath(sourceFolder);
+            if (sourceFull.StartsWith(globalRootFull, StringComparison.OrdinalIgnoreCase)) {
+                CoreWebView2BrowserExtension existingExt = await profile.AddBrowserExtensionAsync(sourceFull);
+                List<string> registered = LoadRegistry(userDataFolder);
+                bool alreadyRegistered = false;
+                for (int i = 0; i < registered.Count; i++) {
+                    if (string.Equals(registered[i], sourceFull, StringComparison.OrdinalIgnoreCase)) {
+                        alreadyRegistered = true;
+                        break;
+                    }
+                }
+                if (!alreadyRegistered) {
+                    registered.Add(sourceFull);
+                    SaveRegistry(userDataFolder, registered);
+                }
+                SetGlobalEnabled(sourceFull, true);
+                lock (syncLock) {
+                    GetLoadedSet(userDataFolder).Add(sourceFull);
+                }
+                return existingExt;
             }
 
             string extRoot = GetExtensionsRoot(userDataFolder);
@@ -138,6 +392,7 @@ namespace NovaBrowser {
                 folders.Add(destFolder);
                 SaveRegistry(userDataFolder, folders);
             }
+            SetGlobalEnabled(destFolder, true);
 
             lock (syncLock) {
                 GetLoadedSet(userDataFolder).Add(destFolder);
@@ -154,20 +409,29 @@ namespace NovaBrowser {
         public static async Task RemoveAsync(
             CoreWebView2Profile profile, string userDataFolder, CoreWebView2BrowserExtension ext, string folderPath) {
             if (ext == null) throw new ArgumentNullException("ext");
+
+            // Folder ditentukan dari registry GLOBAL bila tidak diberikan,
+            // supaya penghapusan dari profil mana pun berlaku untuk semua profil.
+            string resolvedFolder = folderPath;
+            if (string.IsNullOrEmpty(resolvedFolder)) {
+                try { resolvedFolder = ResolveExtensionFolder(ext, userDataFolder); } catch { }
+            }
+
             await ext.RemoveAsync();
 
-            if (!string.IsNullOrEmpty(userDataFolder)) {
+            if (!string.IsNullOrEmpty(resolvedFolder)) {
                 List<string> folders = LoadRegistry(userDataFolder);
-                if (!string.IsNullOrEmpty(folderPath)) {
-                    folders.RemoveAll(f => string.Equals(f, folderPath, StringComparison.OrdinalIgnoreCase));
-                    SaveRegistry(userDataFolder, folders);
-                    lock (syncLock) {
-                        GetLoadedSet(userDataFolder).Remove(folderPath);
+                folders.RemoveAll(f => string.Equals(f, resolvedFolder, StringComparison.OrdinalIgnoreCase));
+                SaveRegistry(userDataFolder, folders);
+                RemoveGlobalEnabled(resolvedFolder);
+                lock (syncLock) {
+                    foreach (var set in loadedInProcess.Values) {
+                        set.Remove(resolvedFolder);
                     }
-                    try {
-                        if (Directory.Exists(folderPath)) Directory.Delete(folderPath, true);
-                    } catch { }
                 }
+                try {
+                    if (Directory.Exists(resolvedFolder)) Directory.Delete(resolvedFolder, true);
+                } catch { }
             }
         }
 
@@ -522,7 +786,7 @@ namespace NovaBrowser {
     }
 
     /// <summary>
-    /// Dialog manajemen ekstensi Chrome per profil.
+    /// Dialog manajemen ekstensi Chrome GLOBAL (berlaku untuk semua profil).
     /// </summary>
     public class ExtensionManagerForm : Form {
         private readonly CoreWebView2Profile profile;
@@ -546,7 +810,7 @@ namespace NovaBrowser {
         }
 
         private void InitializeUI() {
-            this.Text = "Ekstensi Chrome (Profil Ini)";
+            this.Text = "Ekstensi Chrome (Global — Semua Profil)";
             this.Size = new Size(560, 420);
             this.MinimumSize = new Size(480, 340);
             this.StartPosition = FormStartPosition.CenterParent;
@@ -555,9 +819,9 @@ namespace NovaBrowser {
             this.Font = new Font("Segoe UI", 9.5f);
 
             lblNote = new Label {
-                Text = "Hanya folder ekstensi unpacked (manifest.json di root). File .crx & instal langsung dari Chrome Web Store tidak didukung WebView2.",
+                Text = "Ekstensi bersifat GLOBAL: terdaftar untuk SEMUA profil, dikelola dari profil mana pun. Hanya folder ekstensi unpacked (manifest.json di root). File .crx & instal langsung dari Chrome Web Store tidak didukung WebView2.",
                 Dock = DockStyle.Top,
-                Height = 40,
+                Height = 52,
                 Padding = new Padding(12, 8, 12, 4),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 BackColor = Color.FromArgb(15, 23, 42),
@@ -669,7 +933,12 @@ namespace NovaBrowser {
                 return;
             }
             try {
-                await ExtensionManager.SetEnabledAsync(ext, !ext.IsEnabled);
+                bool newState = !ext.IsEnabled;
+                await ExtensionManager.SetEnabledAsync(ext, newState);
+                string folder = ExtensionManager.ResolveExtensionFolder(ext, userDataFolder);
+                if (!string.IsNullOrEmpty(folder)) {
+                    ExtensionManager.SetGlobalEnabled(folder, newState);
+                }
                 await RefreshListAsync();
             } catch (Exception ex) {
                 MessageBox.Show(this, "Gagal mengubah status ekstensi:\n" + ex.Message, "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Error);
@@ -683,7 +952,7 @@ namespace NovaBrowser {
                 return;
             }
             string name = string.IsNullOrEmpty(ext.Name) ? ext.Id : ext.Name;
-            if (MessageBox.Show(this, "Hapus ekstensi \"" + name + "\" dari profil ini?", "Konfirmasi Hapus",
+            if (MessageBox.Show(this, "Hapus ekstensi \"" + name + "\" dari SEMUA profil?", "Konfirmasi Hapus",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) {
                 return;
             }
@@ -707,6 +976,10 @@ namespace NovaBrowser {
             if (!ext.IsEnabled) {
                 try {
                     await ExtensionManager.SetEnabledAsync(ext, true);
+                    string runFolder = ExtensionManager.ResolveExtensionFolder(ext, userDataFolder);
+                    if (!string.IsNullOrEmpty(runFolder)) {
+                        ExtensionManager.SetGlobalEnabled(runFolder, true);
+                    }
                 } catch (Exception ex) {
                     string err = "Gagal mengaktifkan ekstensi \"" + extTitle + "\": " + ex.Message;
                     if (onRunExtension != null) {
