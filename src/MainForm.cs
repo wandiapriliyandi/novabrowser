@@ -131,7 +131,7 @@ namespace NovaBrowser {
         private SplitContainer splitInnerRight;
         private bool isAdjustingSplitters = false;
 
-        public const string APP_VERSION = "v1.10.13";
+        public const string APP_VERSION = "v1.10.14";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;

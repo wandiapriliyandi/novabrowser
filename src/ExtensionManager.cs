@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -93,6 +94,13 @@ namespace NovaBrowser {
             string dest = Path.Combine(globalRoot, baseName);
             if (Directory.Exists(dest)) {
                 // Nama sama di folder global dianggap ekstensi yang sama: jangan dobel.
+                // Tapi pertahankan "key" dari salinan lama bila salinan global belum
+                // memilikinya: tanpa key, ID ekstensi diturunkan dari path folder dan
+                // berubah-ubah antar lokasi (global vs per profil), sehingga layanan
+                // yang memeriksa ID resmi (mis. native messaging) menolaknya.
+                TryInjectKeyFromManifest(
+                    Path.Combine(full, "manifest.json"),
+                    Path.Combine(dest, "manifest.json"));
                 return dest;
             }
             Directory.CreateDirectory(globalRoot);
@@ -264,6 +272,118 @@ namespace NovaBrowser {
             } catch { }
         }
 
+        /// <summary>
+        /// ID resmi ekstensi dari field "key" di manifest (kunci publik CRX):
+        /// 16 byte pertama SHA-256 dari kunci DER, dipetakan ke huruf a-p.
+        /// Mengembalikan null bila manifest tidak membawa "key" (ID unpacked
+        /// biasa diturunkan dari path dan tidak stabil antar lokasi folder).
+        /// </summary>
+        public static string ComputeExtensionId(string manifestJson) {
+            try {
+                string key = ExtractStringProperty(manifestJson, "key");
+                if (string.IsNullOrEmpty(key)) return null;
+                byte[] der = Convert.FromBase64String(key);
+                using (SHA256 sha = SHA256.Create()) {
+                    byte[] hash = sha.ComputeHash(der);
+                    var sb = new StringBuilder(32);
+                    for (int i = 0; i < 16; i++) {
+                        sb.Append((char)('a' + (hash[i] >> 4)));
+                        sb.Append((char)('a' + (hash[i] & 15)));
+                    }
+                    return sb.ToString();
+                }
+            } catch {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Salin field "key" dari manifest sumber ke manifest tujuan bila tujuan
+        /// belum memilikinya. Menjaga ID ekstensi tetap sama dengan ID resminya
+        /// di Chrome Web Store setelah folder dipindah/disalin Nova.
+        /// </summary>
+        private static void TryInjectKeyFromManifest(string sourceManifestPath, string destManifestPath) {
+            try {
+                if (!File.Exists(sourceManifestPath) || !File.Exists(destManifestPath)) return;
+                string destJson = File.ReadAllText(destManifestPath, Encoding.UTF8);
+                if (!string.IsNullOrEmpty(ExtractStringProperty(destJson, "key"))) return;
+                string srcJson = File.ReadAllText(sourceManifestPath, Encoding.UTF8);
+                string key = ExtractStringProperty(srcJson, "key");
+                if (string.IsNullOrEmpty(key)) return;
+                int brace = destJson.IndexOf('{');
+                if (brace < 0) return;
+                string injected = destJson.Substring(0, brace + 1)
+                    + "\n  \"key\": \"" + key + "\","
+                    + destJson.Substring(brace + 1);
+                File.WriteAllText(destManifestPath, injected, Encoding.UTF8);
+            } catch { }
+        }
+
+        /// <summary>
+        /// Hapus registrasi basi di environment profil: ekstensi yang namanya sama
+        /// dengan ekstensi registry yang membawa "key", tetapi ID-nya BUKAN ID resmi
+        /// dari key itu (registrasi lama hasil turunan path, mis. dari folder
+        /// per profil sebelum v1.10.13). Tanpa pembersihan ini ekstensi yang sama
+        /// berjalan dobel dengan ID berbeda di profil yang sama.
+        /// Ekstensi tanpa "key" tidak pernah disentuh.
+        /// </summary>
+        private static async Task PruneStaleKeyedDuplicatesAsync(
+            CoreWebView2Profile profile, List<string> folders) {
+            try {
+                var keyedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var keyedNames = new List<string>();
+                for (int i = 0; i < folders.Count; i++) {
+                    string folder = folders[i];
+                    if (string.IsNullOrEmpty(folder)) continue;
+                    string manifestPath = Path.Combine(folder, "manifest.json");
+                    if (!File.Exists(manifestPath)) continue;
+                    string manifestJson;
+                    try {
+                        manifestJson = File.ReadAllText(manifestPath, Encoding.UTF8);
+                    } catch {
+                        continue;
+                    }
+                    string id = ComputeExtensionId(manifestJson);
+                    if (string.IsNullOrEmpty(id)) continue;
+                    keyedIds.Add(id);
+                    string rawName = ExtractStringProperty(manifestJson, "name") ?? "";
+                    string defaultLocale = ExtractStringProperty(manifestJson, "default_locale") ?? "";
+                    string resolvedName = ResolveLocalizedName(rawName, folder, defaultLocale) ?? "";
+                    if (!string.IsNullOrWhiteSpace(resolvedName)) {
+                        keyedNames.Add(resolvedName.Trim());
+                    }
+                }
+                if (keyedIds.Count == 0 || keyedNames.Count == 0) return;
+
+                IReadOnlyList<CoreWebView2BrowserExtension> all = null;
+                try {
+                    all = await profile.GetBrowserExtensionsAsync();
+                } catch {
+                    return;
+                }
+                if (all == null) return;
+                for (int i = 0; i < all.Count; i++) {
+                    CoreWebView2BrowserExtension ext = all[i];
+                    try {
+                        if (ext == null) continue;
+                        if (!string.IsNullOrEmpty(ext.Id) && keyedIds.Contains(ext.Id)) continue;
+                        string extName = ext.Name != null ? ext.Name.Trim() : "";
+                        if (string.IsNullOrEmpty(extName)) continue;
+                        bool nameMatch = false;
+                        for (int n = 0; n < keyedNames.Count; n++) {
+                            if (string.Equals(keyedNames[n], extName, StringComparison.OrdinalIgnoreCase)) {
+                                nameMatch = true;
+                                break;
+                            }
+                        }
+                        if (nameMatch) {
+                            await ext.RemoveAsync();
+                        }
+                    } catch { }
+                }
+            } catch { }
+        }
+
         public static async Task EnsureProfileExtensionsLoadedAsync(CoreWebView2Profile profile, string userDataFolder) {
             if (profile == null || string.IsNullOrEmpty(userDataFolder)) return;
 
@@ -276,6 +396,12 @@ namespace NovaBrowser {
                 existing = await profile.GetBrowserExtensionsAsync();
             } catch {
                 existing = null;
+            }
+
+            // Bersihkan registrasi dobel basi (ID turunan path) untuk ekstensi
+            // registry yang kini membawa "key" resmi, sebelum memuat ulang.
+            if (existing != null && existing.Count > 0) {
+                await PruneStaleKeyedDuplicatesAsync(profile, folders);
             }
 
             foreach (string folder in folders) {

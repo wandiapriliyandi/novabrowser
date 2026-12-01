@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.10.13` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.10.14` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.10.13-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.10.14-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,7 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.10.13` (Rilis Saat Ini)
+### Versi `v1.10.14` (Rilis Saat Ini)
 - **Ekstensi GLOBAL untuk Semua Profil (PC)**:
   - Daftar ekstensi menjadi **satu registry bersama** di root data NovaBrowser (`extensions.json` + folder `extensions` + `extensions-state.json` di `%LocalAppData%\NovaBrowser`, **di luar** folder `profiles`), dikelola dari panel **🧩 Ext** profil mana pun.
   - Pasang ekstensi dari profil mana pun -> langsung terdaftar & berjalan di **semua profil yang ada**; **profil baru** yang dibuat sesudahnya otomatis ikut memuat daftar global saat pertama start.
