@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.10.14` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.10.15` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.10.14-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.10.15-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,15 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.10.14` (Rilis Saat Ini)
+### Versi `v1.10.15` (Rilis Saat Ini)
+- **Perbaikan Tombol ▶ Run Ekstensi di Profil Non-Asal (PC)**:
+  - Jalur Run kini menyelesaikan folder ekstensi dari **registry GLOBAL** NovaBrowser: entri global berpath absolut dipakai langsung; entri yang hanya menyimpan nama folder diselesaikan terhadap folder `extensions` global di root data NovaBrowser. Folder daftar per profil aktif **tidak lagi** menentukan hasil.
+  - Akar bug (foto Wandi, 2 Des 2026): di profil **"91"**, klik ▶ Run pada *Muse from Meta* selalu memunculkan pesan folder tidak dapat dipastikan — begitu juga di profil lain selain tempat ekstensi awal terpasang — padahal ekstensinya hanya terdaftar global.
+  - `ResolveExtensionFolder` ditulis ulang: bukti terkuat = **ID resmi dari field `key` manifest** yang cocok dengan ID ekstensi (Muse from Meta = `jnakhhjmpmoohbjgfccbccfoifnmbdjd`), lalu nama manifest/`_locales`, lalu nama folder. Kandidat seri (salinan dobel lama) dipecahkan dengan mengutamakan folder ber-ID key cocok + punya halaman UI (`side_panel`/`popup`/`options`) dan bukan folder cadangan `.bak`; kandidat juga dipindai langsung dari folder `extensions` global sebagai jaring pengaman registry basi.
+  - Pesan gagal hanya muncul bila folder global benar-benar tidak ada/rusak, dan kini **menyebut folder yang dicari** (folder `extensions` global + registry global).
+  - Kesimpulan koneksi **tidak berubah**: native host `com.meta.muse.endo` tetap tidak ada di PC — perbaikan ini hanya membuat panel UI terbuka dari profil mana pun, bukan mengklaim Muse jadi terhubung.
+
+### Versi `v1.10.14`
 - **Ekstensi GLOBAL untuk Semua Profil (PC)**:
   - Daftar ekstensi menjadi **satu registry bersama** di root data NovaBrowser (`extensions.json` + folder `extensions` + `extensions-state.json` di `%LocalAppData%\NovaBrowser`, **di luar** folder `profiles`), dikelola dari panel **🧩 Ext** profil mana pun.
   - Pasang ekstensi dari profil mana pun -> langsung terdaftar & berjalan di **semua profil yang ada**; **profil baru** yang dibuat sesudahnya otomatis ikut memuat daftar global saat pertama start.

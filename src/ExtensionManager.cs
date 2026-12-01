@@ -841,19 +841,122 @@ namespace NovaBrowser {
             return rawName;
         }
 
-        public static string ResolveExtensionFolder(CoreWebView2BrowserExtension ext, string userDataFolder) {
-            if (ext == null || string.IsNullOrEmpty(userDataFolder)) return null;
-            List<string> rawFolders = LoadRegistry(userDataFolder);
+        /// <summary>
+        /// Normalisasi satu entri registry GLOBAL menjadi path folder absolut.
+        /// Entri global menyimpan path absolut dan dipakai apa adanya; entri
+        /// yang hanya menyimpan NAMA folder diselesaikan terhadap folder
+        /// extensions global di root data NovaBrowser. Sejak v1.10.13 registry
+        /// bersifat global, jadi resolusi TIDAK PERNAH menebak dari daftar
+        /// per profil (akar bug Run di profil selain tempat ekstensi terpasang).
+        /// </summary>
+        public static string NormalizeGlobalRegistryEntry(string entry) {
+            if (string.IsNullOrWhiteSpace(entry)) return null;
+            string trimmed = entry.Trim();
+            try {
+                if (Path.IsPathRooted(trimmed)) {
+                    return Path.GetFullPath(trimmed);
+                }
+                return Path.GetFullPath(Path.Combine(GetGlobalExtensionsRoot(), trimmed));
+            } catch {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Semua kandidat folder ekstensi GLOBAL yang valid (ada + berisi
+        /// manifest.json): entri registry global yang dinormalisasi, ditambah
+        /// hasil pindai langsung folder extensions global (jaring pengaman bila
+        /// entri registry basi/hilang tetapi folder globalnya nyata ada).
+        /// Daftar per profil TIDAK dibaca sama sekali.
+        /// </summary>
+        public static List<string> CollectGlobalCandidateFolders() {
             var folders = new List<string>();
+            List<string> rawFolders = LoadRegistry(null);
             for (int i = 0; i < rawFolders.Count; i++) {
-                string f = rawFolders[i];
-                if (!string.IsNullOrEmpty(f) && Directory.Exists(f) && File.Exists(Path.Combine(f, "manifest.json"))) {
-                    folders.Add(f);
+                string f = NormalizeGlobalRegistryEntry(rawFolders[i]);
+                if (!string.IsNullOrEmpty(f) && Directory.Exists(f) &&
+                    File.Exists(Path.Combine(f, "manifest.json"))) {
+                    AddUnique(folders, f);
                 }
             }
+            try {
+                string globalRoot = GetGlobalExtensionsRoot();
+                if (Directory.Exists(globalRoot)) {
+                    string[] subDirs = Directory.GetDirectories(globalRoot);
+                    for (int i = 0; i < subDirs.Length; i++) {
+                        string f = Path.GetFullPath(subDirs[i]);
+                        if (File.Exists(Path.Combine(f, "manifest.json"))) {
+                            AddUnique(folders, f);
+                        }
+                    }
+                }
+            } catch { }
+            return folders;
+        }
+
+        private static bool IsBackupFolderName(string folder) {
+            string name = Path.GetFileName(folder ?? "") ?? "";
+            return name.IndexOf(".bak", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                   name.IndexOf("bak-stale", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>
+        /// Pilih SATU folder dari kandidat yang skornya seri: utamakan yang
+        /// ID key manifest-nya cocok dengan ID ekstensi, lalu yang punya
+        /// halaman UI, lalu yang BUKAN folder cadangan (.bak), lalu path
+        /// terpendek. Kandidat seri untuk ekstensi yang sama (salinan dobel
+        /// lama) membawa manifest & UI path yang sama, jadi memilih salah
+        /// satunya tetap benar — menyerah hanya memperparah bug.
+        /// </summary>
+        private static string PickBestFolder(List<string> candidates, string extId) {
+            if (candidates == null || candidates.Count == 0) return null;
+            if (candidates.Count == 1) return candidates[0];
+            string best = null;
+            int bestRank = int.MinValue;
+            for (int i = 0; i < candidates.Count; i++) {
+                string folder = candidates[i];
+                int rank = 0;
+                try {
+                    string manifestJson = File.ReadAllText(Path.Combine(folder, "manifest.json"), Encoding.UTF8);
+                    string idFromKey = ComputeExtensionId(manifestJson);
+                    if (!string.IsNullOrEmpty(extId) && !string.IsNullOrEmpty(idFromKey) &&
+                        string.Equals(idFromKey, extId, StringComparison.OrdinalIgnoreCase)) {
+                        rank += 100;
+                    }
+                    if (!string.IsNullOrEmpty(GetExtensionUiPath(manifestJson))) {
+                        rank += 40;
+                    }
+                } catch { }
+                if (!IsBackupFolderName(folder)) rank += 10;
+                rank -= Math.Min(folder.Length, 99) / 10;
+                if (rank > bestRank) {
+                    bestRank = rank;
+                    best = folder;
+                }
+            }
+            return best;
+        }
+
+        /// <summary>
+        /// Selesaikan folder ekstensi untuk tombol Run dari registry GLOBAL
+        /// saja (v1.10.15). Parameter userDataFolder dipertahankan untuk
+        /// kompatibilitas pemanggil lama dan SENGAJA tidak dipakai: folder
+        /// profil aktif (mis. "91") tidak lagi menentukan hasil, jadi Run
+        /// bekerja dari profil mana pun selama ekstensinya terdaftar global.
+        /// Urutan bukti: (1) ID resmi dari "key" manifest == ext.Id;
+        /// (2) nama manifest (mentah / hasil resolusi _locales) == ext.Name;
+        /// (3) nama folder / nama saling memuat; seri dipecahkan oleh
+        /// PickBestFolder (ID key + UI path menang). Fallback: satu-satunya
+        /// folder global, atau satu-satunya folder global ber-UI. Null hanya
+        /// bila folder global benar-benar tidak ada / tidak cocok sama sekali.
+        /// </summary>
+        public static string ResolveExtensionFolder(CoreWebView2BrowserExtension ext, string userDataFolder) {
+            if (ext == null) return null;
+            List<string> folders = CollectGlobalCandidateFolders();
             if (folders.Count == 0) return null;
 
             string extName = ext.Name != null ? ext.Name.Trim() : "";
+            string extId = ext.Id != null ? ext.Id.Trim() : "";
             int bestScore = 0;
             var bestFolders = new List<string>();
             var uiFolders = new List<string>();
@@ -877,15 +980,19 @@ namespace NovaBrowser {
                 }
 
                 int score = 0;
-                if (!string.IsNullOrEmpty(extName)) {
+                string idFromKey = ComputeExtensionId(manifestJson);
+                if (!string.IsNullOrEmpty(extId) && !string.IsNullOrEmpty(idFromKey) &&
+                    string.Equals(idFromKey, extId, StringComparison.OrdinalIgnoreCase)) {
+                    score = 100;
+                } else if (!string.IsNullOrEmpty(extName)) {
                     if (string.Equals(resolvedName.Trim(), extName, StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(rawName.Trim(), extName, StringComparison.OrdinalIgnoreCase)) {
-                        score = 3;
+                        score = 50;
                     } else if (string.Equals(folderName.Trim(), extName, StringComparison.OrdinalIgnoreCase) ||
                                (!string.IsNullOrEmpty(resolvedName) &&
                                 (extName.IndexOf(resolvedName.Trim(), StringComparison.OrdinalIgnoreCase) >= 0 ||
                                  resolvedName.Trim().IndexOf(extName, StringComparison.OrdinalIgnoreCase) >= 0))) {
-                        score = 2;
+                        score = 20;
                     }
                 }
 
@@ -898,8 +1005,8 @@ namespace NovaBrowser {
                 }
             }
 
-            if (bestScore > 0 && bestFolders.Count == 1) {
-                return bestFolders[0];
+            if (bestScore > 0) {
+                return PickBestFolder(bestFolders, extId);
             }
             if (folders.Count == 1) {
                 return folders[0];
@@ -908,6 +1015,20 @@ namespace NovaBrowser {
                 return uiFolders[0];
             }
             return null;
+        }
+
+        /// <summary>
+        /// Keterangan folder yang dicari jalur Run, untuk pesan gagal yang
+        /// jujur: menyebut folder extensions global + file registry global,
+        /// bukan lagi pesan ambigu "dari daftar profil ini".
+        /// </summary>
+        public static string DescribeGlobalRunSearch(string extTitle, string extId) {
+            string target = GetGlobalExtensionsRoot();
+            if (!string.IsNullOrEmpty(extTitle)) {
+                target += " (ekstensi \"" + extTitle + "\"" +
+                    (string.IsNullOrEmpty(extId) ? "" : ", ID " + extId) + ")";
+            }
+            return target + " / registry " + GetGlobalRegistryPath();
         }
     }
 
@@ -1120,7 +1241,8 @@ namespace NovaBrowser {
 
             string folder = ExtensionManager.ResolveExtensionFolder(ext, userDataFolder);
             if (string.IsNullOrEmpty(folder)) {
-                string err = "Folder ekstensi tidak dapat dipastikan dari daftar profil ini, jadi halaman UI-nya tidak dapat dibuka otomatis.";
+                string err = "Folder ekstensi tidak ditemukan di registry global NovaBrowser, jadi halaman UI-nya tidak dapat dibuka otomatis. Folder yang dicari: " +
+                    ExtensionManager.DescribeGlobalRunSearch(extTitle, ext.Id) + ".";
                 if (onRunExtension != null) {
                     onRunExtension(extTitle, null, err);
                     this.Close();
