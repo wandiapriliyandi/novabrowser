@@ -10,8 +10,8 @@ android {
         applicationId "com.novalite.browser"
         minSdk 21
         targetSdk 34
-        versionCode 40
-        versionName "1.8.11"
+        versionCode 41
+        versionName "1.8.12"
 
         testInstrumentationRunner "android.support.test.runner.AndroidJUnitRunner"
     }

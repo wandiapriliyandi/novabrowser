@@ -109,7 +109,12 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.8.11";
+        private SplitContainer splitOuter;
+        private SplitContainer splitInnerLeft;
+        private SplitContainer splitInnerRight;
+        private bool isAdjustingSplitters = false;
+
+        public const string APP_VERSION = "v1.8.12";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -618,6 +623,7 @@ namespace NovaBrowser {
             BrowserTab currentActive = ActiveTab;
 
             DetachAllSplitTabs();
+            DisposeSplitContainers();
             pnlBrowserHost.SuspendLayout();
             pnlBrowserHost.Controls.Clear();
 
@@ -638,6 +644,10 @@ namespace NovaBrowser {
 
             SetActiveSplitSlot(0);
             pnlBrowserHost.ResumeLayout(true);
+            CenterAllSplitters();
+            if (this.IsHandleCreated) {
+                this.BeginInvoke(new Action(CenterAllSplitters));
+            }
             btnSplit.Text = "◫ Split (" + count + ")";
         }
 
@@ -648,6 +658,7 @@ namespace NovaBrowser {
                 : ActiveTab;
 
             DetachAllSplitTabs();
+            DisposeSplitContainers();
             pnlBrowserHost.SuspendLayout();
             pnlBrowserHost.Controls.Clear();
 
@@ -681,6 +692,59 @@ namespace NovaBrowser {
             }
         }
 
+        private void CenterSplitter(SplitContainer sc) {
+            if (sc == null || sc.IsDisposed || isAdjustingSplitters) return;
+            int total = (sc.Orientation == Orientation.Vertical) ? sc.Width : sc.Height;
+            int minTotal = sc.Panel1MinSize + sc.Panel2MinSize + sc.SplitterWidth;
+            if (total <= minTotal) return;
+
+            int target = (total - sc.SplitterWidth) / 2;
+            int maxDist = total - sc.SplitterWidth - sc.Panel2MinSize;
+            target = Math.Max(sc.Panel1MinSize, Math.Min(maxDist, target));
+
+            if (sc.SplitterDistance == target) return;
+            isAdjustingSplitters = true;
+            try {
+                sc.SplitterDistance = target;
+            } finally {
+                isAdjustingSplitters = false;
+            }
+        }
+
+        private void CenterAllSplitters() {
+            CenterSplitter(splitOuter);
+            CenterSplitter(splitInnerLeft);
+            CenterSplitter(splitInnerRight);
+        }
+
+        private void OnSplitContainerSizeChanged(object sender, EventArgs e) {
+            CenterSplitter(sender as SplitContainer);
+        }
+
+        private void OnSplitContainerMoved(object sender, SplitterEventArgs e) {
+            var sc = sender as SplitContainer;
+            if (sc == null || isAdjustingSplitters) return;
+            if (sc.IsHandleCreated) {
+                sc.BeginInvoke(new Action(() => CenterSplitter(sc)));
+            }
+        }
+
+        private void DisposeSplitContainers() {
+            SplitContainer[] containers = new SplitContainer[] { splitInnerLeft, splitInnerRight, splitOuter };
+            splitInnerLeft = null;
+            splitInnerRight = null;
+            splitOuter = null;
+            foreach (var sc in containers) {
+                if (sc != null) {
+                    sc.SizeChanged -= OnSplitContainerSizeChanged;
+                    sc.SplitterMoved -= OnSplitContainerMoved;
+                    if (!sc.IsDisposed) {
+                        sc.Dispose();
+                    }
+                }
+            }
+        }
+
         private void BuildSplitLayout(int count) {
             for (int i = 0; i < count; i++) {
                 CreateSlotWrapper(i);
@@ -692,6 +756,9 @@ namespace NovaBrowser {
                 SplitterWidth = 4,
                 BackColor = Color.FromArgb(30, 41, 59)
             };
+            splitOuter = outer;
+            outer.SizeChanged += OnSplitContainerSizeChanged;
+            outer.SplitterMoved += OnSplitContainerMoved;
 
             if (count == 2) {
                 outer.Panel1.Controls.Add(slotWrappers[0]);
@@ -705,6 +772,9 @@ namespace NovaBrowser {
                     SplitterWidth = 4,
                     BackColor = Color.FromArgb(30, 41, 59)
                 };
+                splitInnerRight = innerRight;
+                innerRight.SizeChanged += OnSplitContainerSizeChanged;
+                innerRight.SplitterMoved += OnSplitContainerMoved;
                 innerRight.Panel1.Controls.Add(slotWrappers[1]);
                 innerRight.Panel2.Controls.Add(slotWrappers[2]);
                 outer.Panel2.Controls.Add(innerRight);
@@ -717,6 +787,9 @@ namespace NovaBrowser {
                     SplitterWidth = 4,
                     BackColor = Color.FromArgb(30, 41, 59)
                 };
+                splitInnerLeft = innerLeft;
+                innerLeft.SizeChanged += OnSplitContainerSizeChanged;
+                innerLeft.SplitterMoved += OnSplitContainerMoved;
                 innerLeft.Panel1.Controls.Add(slotWrappers[0]);
                 innerLeft.Panel2.Controls.Add(slotWrappers[2]);
 
@@ -726,6 +799,9 @@ namespace NovaBrowser {
                     SplitterWidth = 4,
                     BackColor = Color.FromArgb(30, 41, 59)
                 };
+                splitInnerRight = innerRight;
+                innerRight.SizeChanged += OnSplitContainerSizeChanged;
+                innerRight.SplitterMoved += OnSplitContainerMoved;
                 innerRight.Panel1.Controls.Add(slotWrappers[1]);
                 innerRight.Panel2.Controls.Add(slotWrappers[3]);
 
