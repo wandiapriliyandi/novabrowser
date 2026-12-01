@@ -55,6 +55,7 @@ namespace NovaBrowser {
         private int dragTabIndex = -1;
         private Point dragStartPoint;
         private bool tabDragging = false;
+        private int currentTabWidth = 160;
 
         // Nav Bar
         private Panel pnlNav;
@@ -101,7 +102,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.9";
+        public const string APP_VERSION = "v1.7.10";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -161,10 +162,14 @@ namespace NovaBrowser {
                 Height = 36,
                 BackColor = Color.FromArgb(15, 23, 42),
                 WrapContents = false,
-                AutoScroll = true,
+                AutoScroll = false,
                 Padding = new Padding(6, 4, 6, 0)
             };
-            pnlTabs.MouseWheel += PnlTabs_MouseWheel;
+            pnlTabs.Resize += (s, e) => {
+                if (tabs.Count > 0 && CalculateTabWidth() != currentTabWidth) {
+                    RebuildTabBar();
+                }
+            };
 
             btnNewTab = new Button() {
                 Text = "+",
@@ -499,7 +504,24 @@ namespace NovaBrowser {
             RebuildTabBar();
         }
 
+        private int CalculateTabWidth() {
+            int fixedControlsWidth = pnlTabs.Padding.Horizontal;
+            Control[] fixedControls = new Control[] {
+                btnNewTab, cmbProfile, btnAddProfile, btnRenameProfile, btnDeleteProfile
+            };
+            foreach (Control c in fixedControls) {
+                if (c != null) {
+                    fixedControlsWidth += c.Width + c.Margin.Horizontal;
+                }
+            }
+            int available = Math.Max(0, pnlTabs.ClientSize.Width - fixedControlsWidth);
+            int tabWidth = (available / Math.Max(1, tabs.Count)) - 3;
+            return Math.Max(60, Math.Min(200, tabWidth));
+        }
+
         private void RebuildTabBar() {
+            int tabWidth = CalculateTabWidth();
+            currentTabWidth = tabWidth;
             pnlTabs.SuspendLayout();
             pnlTabs.Controls.Clear();
 
@@ -517,7 +539,7 @@ namespace NovaBrowser {
 
                 Panel tabBtn = new Panel() {
                     Height = 28,
-                    Width = 160,
+                    Width = tabWidth,
                     BackColor = tabBackColor,
                     Margin = new Padding(0, 0, 3, 0),
                     Padding = new Padding(8, 5, 4, 0)
@@ -535,14 +557,14 @@ namespace NovaBrowser {
                 }
 
                 string title = string.IsNullOrEmpty(tab.PageTitle) ? "Tab Baru" : tab.PageTitle;
-                if (title.Length > 16) title = title.Substring(0, 14) + "..";
 
                 int textX = isDefaultProfile ? 8 : 16;
                 Label lblTab = new Label() {
                     Text = title,
                     AutoSize = false,
+                    AutoEllipsis = true,
                     Location = new Point(textX, 4),
-                    Width = 136 - textX - 4,
+                    Width = Math.Max(10, tabWidth - textX - 24),
                     Height = 20,
                     ForeColor = isActive ? Color.White : (isDefaultProfile ? Color.FromArgb(148, 163, 184) : Color.FromArgb(226, 232, 240)),
                     Font = new Font("Segoe UI", 8.5f, isActive ? FontStyle.Bold : FontStyle.Regular),
@@ -557,7 +579,7 @@ namespace NovaBrowser {
                     Text = "✕",
                     Width = 18,
                     Height = 18,
-                    Location = new Point(136, 5),
+                    Location = new Point(tabWidth - 22, 5),
                     BackColor = Color.Transparent,
                     ForeColor = Color.FromArgb(148, 163, 184),
                     FlatStyle = FlatStyle.Flat,
@@ -577,29 +599,6 @@ namespace NovaBrowser {
             pnlTabs.Controls.Add(btnRenameProfile);
             pnlTabs.Controls.Add(btnDeleteProfile);
             pnlTabs.ResumeLayout();
-            HookTabWheel(pnlTabs);
-        }
-
-        private void PnlTabs_MouseWheel(object sender, MouseEventArgs e) {
-            var h = pnlTabs.HorizontalScroll;
-            if (!h.Enabled || h.Maximum <= h.Minimum) return;
-            int notches = Math.Max(1, Math.Abs(e.Delta) / 120);
-            int step = 60 * notches;
-            int maxScroll = Math.Max(h.Minimum, h.Maximum - h.LargeChange + 1);
-            int newVal = h.Value - Math.Sign(e.Delta) * step;
-            if (newVal < h.Minimum) newVal = h.Minimum;
-            if (newVal > maxScroll) newVal = maxScroll;
-            pnlTabs.AutoScrollPosition = new Point(newVal, 0);
-        }
-
-        private void HookTabWheel(Control root) {
-            foreach (Control c in root.Controls) {
-                c.MouseWheel -= PnlTabs_MouseWheel;
-                c.MouseWheel += PnlTabs_MouseWheel;
-                if (c.HasChildren) {
-                    HookTabWheel(c);
-                }
-            }
         }
 
         private void AttachTabDragHandlers(Control ctrl, int tabIdx) {
@@ -616,8 +615,9 @@ namespace NovaBrowser {
                     if (Math.Abs(cur.X - dragStartPoint.X) <= 5 && Math.Abs(cur.Y - dragStartPoint.Y) <= 5) return;
                     tabDragging = true;
                 }
-                int contentX = pnlTabs.PointToClient(cur).X - pnlTabs.AutoScrollPosition.X;
-                int target = contentX / 163;
+                int contentX = pnlTabs.PointToClient(cur).X - pnlTabs.Padding.Left;
+                int slotWidth = Math.Max(1, currentTabWidth + 3);
+                int target = contentX / slotWidth;
                 if (target < 0) target = 0;
                 if (target >= tabs.Count) target = tabs.Count - 1;
                 if (target != dragTabIndex) {
