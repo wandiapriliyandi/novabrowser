@@ -459,7 +459,7 @@ namespace NovaBrowser {
                     if (splitCount > 1) {
                         for (int i = 0; i < splitCount; i++) {
                             if (splitSlots[i] == sender && slotHeaderLabels[i] != null) {
-                                slotHeaderLabels[i].Text = "[" + sender.TabProfileName + "] " + title;
+                                slotHeaderLabels[i].Text = "[" + sender.ProfileName + "] " + title;
                             }
                         }
                     }
@@ -813,7 +813,7 @@ namespace NovaBrowser {
 
             splitSlots[slotIdx] = tab;
             if (slotHeaderLabels[slotIdx] != null) {
-                slotHeaderLabels[slotIdx].Text = "[" + tab.TabProfileName + "] " + tab.PageTitle;
+                slotHeaderLabels[slotIdx].Text = "[" + tab.ProfileName + "] " + tab.PageTitle;
             }
             SetActiveSplitSlot(slotIdx);
         }
@@ -846,7 +846,7 @@ namespace NovaBrowser {
             for (int i = 0; i < tabs.Count; i++) {
                 BrowserTab t = tabs[i];
                 string title = string.IsNullOrEmpty(t.PageTitle) ? "Tab Baru" : t.PageTitle;
-                var item = new ToolStripMenuItem((i + 1) + ". [" + t.TabProfileName + "] " + title);
+                var item = new ToolStripMenuItem((i + 1) + ". [" + t.ProfileName + "] " + title);
                 item.Click += (s, e) => AssignTabToSlot(slotIdx, t);
                 menu.Items.Add(item);
             }
@@ -882,7 +882,7 @@ namespace NovaBrowser {
                 }
                 txtOmnibox.Text = tab.CurrentUrl.Equals("novalite://newtab", StringComparison.OrdinalIgnoreCase) ? "" : tab.CurrentUrl;
                 this.Text = (string.IsNullOrEmpty(tab.PageTitle) ? "NovaLite Browser " + APP_VERSION : tab.PageTitle + " - NovaLite Browser " + APP_VERSION);
-                statusLabel.Text = "Panel " + (activeSplitSlot + 1) + " [" + tab.TabProfileName + "]";
+                statusLabel.Text = "Panel " + (activeSplitSlot + 1) + " [" + tab.ProfileName + "]";
                 RebuildTabBar();
             }
         }
