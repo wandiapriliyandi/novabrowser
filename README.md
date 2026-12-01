@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.7.10` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.7.11` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.7.10-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.7.11-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,12 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.7.10` (Rilis Saat Ini)
+### Versi `v1.7.11` (Rilis Saat Ini)
+- **Perbaikan Popup "Sign in with Google" Blank**:
+  - Handler `NewWindowRequested` kini menggunakan `e.GetDeferral()`, membuat tab popup WebView2 (`isPopup: true`) dengan `CoreWebView2Environment` profil yang sama, dan mengisi `e.NewWindow` sehingga hubungan `window.opener` / `postMessage` terjaga dan navigasi popup tidak ditimpa homepage.
+  - Tab popup menutup otomatis saat `window.close()` (`WindowCloseRequested`) dipanggil oleh halaman OAuth.
+
+### Versi `v1.7.10`
 - **Perbaikan Bar Tab PC (Tanpa Scrollbar Horizontal & Lebar Dinamis)**:
   - Scrollbar horizontal dan scroll roda mouse di bar tab dihilangkan (`AutoScroll = false`).
   - Lebar tab kini dinamis menyesuaikan jumlah tab (maks `200px`, min `60px`) dengan judul terpotong rapi menggunakan ellipsis (`AutoEllipsis = true`), dan drag tab untuk mengatur urutan tetap dipertahankan.

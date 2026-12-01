@@ -34,6 +34,8 @@ namespace NovaBrowser {
         private MainForm mainForm;
         private ProfileManager profileManager;
         private bool isInitialized = false;
+        private bool isPopupMode = false;
+        private TaskCompletionSource<CoreWebView2> coreReadyTcs = new TaskCompletionSource<CoreWebView2>();
         private string pendingUrl = "";
 
         public string CurrentUrl {
@@ -56,16 +58,22 @@ namespace NovaBrowser {
         public event Action<BrowserTab, string> TitleChanged;
         public event Action<BrowserTab, string> UrlChanged;
         public event Action<BrowserTab, bool> LoadingStateChanged;
+        public event Action<BrowserTab> CloseRequested;
 
-        public BrowserTab(MainForm form, ProfileManager profMgr, string initialUrl = "") {
+        public BrowserTab(MainForm form, ProfileManager profMgr, string initialUrl = "", bool isPopup = false) {
             this.mainForm = form;
             this.profileManager = profMgr;
-            this.PageTitle = "Tab Baru";
+            this.isPopupMode = isPopup;
+            this.PageTitle = isPopup ? "Popup" : "Tab Baru";
             this.pendingUrl = string.IsNullOrEmpty(initialUrl) ? "about:blank" : initialUrl;
             this.Dock = DockStyle.Fill;
             this.BackColor = Color.FromArgb(15, 23, 42);
 
             InitializeWebView();
+        }
+
+        public Task<CoreWebView2> WaitForCoreWebView2Async() {
+            return coreReadyTcs.Task;
         }
 
         private async void InitializeWebView() {
@@ -110,13 +118,17 @@ namespace NovaBrowser {
                 HookEvents();
 
                 isInitialized = true;
+                coreReadyTcs.TrySetResult(webView.CoreWebView2);
 
-                if (!string.IsNullOrEmpty(pendingUrl) && pendingUrl != "about:blank") {
-                    webView.CoreWebView2.Navigate(pendingUrl);
-                } else {
-                    NavigateToHomepage();
+                if (!isPopupMode) {
+                    if (!string.IsNullOrEmpty(pendingUrl) && pendingUrl != "about:blank") {
+                        webView.CoreWebView2.Navigate(pendingUrl);
+                    } else {
+                        NavigateToHomepage();
+                    }
                 }
             } catch (Exception ex) {
+                coreReadyTcs.TrySetResult(null);
                 ShowInitError(ex.Message);
             }
         }
@@ -175,9 +187,25 @@ namespace NovaBrowser {
                 if (TitleChanged != null) TitleChanged(this, title);
             };
 
-            webView.CoreWebView2.NewWindowRequested += (s, e) => {
-                e.Handled = true;
-                mainForm.AddNewTab(e.Uri, true, this.profileManager);
+            webView.CoreWebView2.NewWindowRequested += async (s, e) => {
+                var deferral = e.GetDeferral();
+                try {
+                    BrowserTab popupTab = mainForm.AddPopupTab(this.profileManager);
+                    CoreWebView2 popupCore = await popupTab.WaitForCoreWebView2Async();
+                    if (popupCore != null) {
+                        e.NewWindow = popupCore;
+                        e.Handled = true;
+                    } else if (!string.IsNullOrEmpty(e.Uri)) {
+                        mainForm.AddNewTab(e.Uri, true, this.profileManager);
+                        e.Handled = true;
+                    }
+                } finally {
+                    deferral.Complete();
+                }
+            };
+
+            webView.CoreWebView2.WindowCloseRequested += (s, e) => {
+                if (CloseRequested != null) CloseRequested(this);
             };
 
             webView.CoreWebView2.ProcessFailed += (s, e) => {

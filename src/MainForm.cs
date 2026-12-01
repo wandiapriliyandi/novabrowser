@@ -102,7 +102,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.10";
+        public const string APP_VERSION = "v1.7.11";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -429,6 +429,16 @@ namespace NovaBrowser {
 
         public void AddNewTab(string url = "novalite://newtab", bool switchToNew = true, ProfileManager profileMgr = null) {
             var tab = new BrowserTab(this, profileMgr ?? CurrentProfileManager, url);
+            RegisterTab(tab, switchToNew);
+        }
+
+        public BrowserTab AddPopupTab(ProfileManager profileMgr = null) {
+            var tab = new BrowserTab(this, profileMgr ?? CurrentProfileManager, "", true);
+            RegisterTab(tab, true);
+            return tab;
+        }
+
+        private void RegisterTab(BrowserTab tab, bool switchToNew) {
             tabs.Add(tab);
 
             tab.TitleChanged += (sender, title) => {
@@ -460,6 +470,15 @@ namespace NovaBrowser {
                         string curTitle = sender.PageTitle;
                         BookmarkHistory.AddHistory(curTitle, curUrl);
                         UpdateOmniboxAutoComplete();
+                    }
+                }));
+            };
+
+            tab.CloseRequested += (sender) => {
+                this.BeginInvoke(new Action(() => {
+                    int idx = tabs.IndexOf(sender);
+                    if (idx >= 0) {
+                        CloseTab(idx);
                     }
                 }));
             };
