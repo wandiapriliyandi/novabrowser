@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.8.12` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.9.12` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.8.12-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.9.12-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,11 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.8.12` (Rilis Saat Ini)
+### Versi `v1.9.12` (Rilis Saat Ini)
+- **Ekstensi Chrome (PC / WebView2)**: Panel **🧩 Ext** per profil untuk menambah ekstensi dari folder unpacked (`manifest.json` di root), melihat daftar, mengaktifkan/menonaktifkan, dan menghapus ekstensi secara persisten per profil.
+  - **Batasan**: Instal langsung dari Chrome Web Store dan file `.crx` tidak didukung (harus diunduh/ekstrak ke folder unpacked terlebih dahulu). Ekstensi yang membutuhkan API khusus Chrome (`chrome.sidePanel`, `chrome.nativeMessaging`, `chrome.identity` — misalnya *Muse for Chrome*) dapat gagal di WebView2. Android tidak mendukung ekstensi.
+
+### Versi `v1.8.12`
 - **Split View 50/50 Konsisten (PC)**: Pembagian panel Split View (2, 3, dan 4 panel) kini selalu terkunci tepat 50/50 pada lebar/tinggi masing-masing container, otomatis menyesuaikan saat jendela di-resize, dan kembali ke 50% jika splitter digeser.
 
 ### Versi `v1.8.11`

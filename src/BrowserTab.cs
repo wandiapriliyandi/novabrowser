@@ -54,6 +54,12 @@ namespace NovaBrowser {
                 return profileManager != null ? profileManager.CurrentProfile : "Default";
             }
         }
+        public CoreWebView2 Core {
+            get { return webView != null ? webView.CoreWebView2 : null; }
+        }
+        public string GetUserDataFolder() {
+            return profileManager != null ? profileManager.GetUserDataFolder() : "";
+        }
 
         public event Action<BrowserTab, string> TitleChanged;
         public event Action<BrowserTab, string> UrlChanged;
@@ -101,12 +107,22 @@ namespace NovaBrowser {
                     bool failed = false;
                     try {
                         var envOptions = new CoreWebView2EnvironmentOptions(args);
+                        envOptions.AreBrowserExtensionsEnabled = true;
                         environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, envOptions);
                     } catch {
                         failed = true;
                     }
 
                     if (failed || environment == null) {
+                        try {
+                            var extOnlyOptions = new CoreWebView2EnvironmentOptions() { AreBrowserExtensionsEnabled = true };
+                            environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, extOnlyOptions);
+                        } catch {
+                            environment = null;
+                        }
+                    }
+
+                    if (environment == null) {
                         environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, null);
                     }
 
@@ -119,6 +135,10 @@ namespace NovaBrowser {
 
                 ConfigureSettings();
                 HookEvents();
+
+                try {
+                    await ExtensionManager.EnsureProfileExtensionsLoadedAsync(webView.CoreWebView2.Profile, userDataFolder);
+                } catch { }
 
                 isInitialized = true;
                 coreReadyTcs.TrySetResult(webView.CoreWebView2);

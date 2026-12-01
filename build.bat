@@ -30,6 +30,7 @@ echo Mengompilasi kode sumber C# ke NovaBrowser.exe...
     src\VpnManager.cs ^
     src\SecurityToolsForm.cs ^
     src\ProfileManager.cs ^
+    src\ExtensionManager.cs ^
     src\OmniboxHelper.cs ^
     src\Homepage.cs ^
     src\BookmarkHistoryManager.cs ^

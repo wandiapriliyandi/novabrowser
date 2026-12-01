@@ -83,6 +83,7 @@ namespace NovaBrowser {
         // Content & Status
         private Panel pnlBrowserHost;
         private Button btnSplit;
+        private Button btnExtensions;
         private int splitCount = 1;
         private BrowserTab[] splitSlots = new BrowserTab[4];
         private int activeSplitSlot = 0;
@@ -114,7 +115,7 @@ namespace NovaBrowser {
         private SplitContainer splitInnerRight;
         private bool isAdjustingSplitters = false;
 
-        public const string APP_VERSION = "v1.8.12";
+        public const string APP_VERSION = "v1.9.12";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -341,6 +342,10 @@ namespace NovaBrowser {
             btnSplit.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             btnSplit.BackColor = Color.FromArgb(30, 41, 59);
 
+            btnExtensions = CreateNavButton("🧩 Ext", (s, e) => OpenExtensionsManager());
+            btnExtensions.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            btnExtensions.BackColor = Color.FromArgb(30, 41, 59);
+
             // Susun Nav Bar secara absolut/docked
             pnlNav.Resize += (s, e) => LayoutNavBar();
 
@@ -408,6 +413,7 @@ namespace NovaBrowser {
             int right = pnlNav.Width - 8;
             btnOpenDevTools.Location = new Point(right - btnOpenDevTools.Width, 7); right -= btnOpenDevTools.Width + 5;
             btnUpdateNav.Location = new Point(right - btnUpdateNav.Width, 7); right -= btnUpdateNav.Width + 5;
+            btnExtensions.Location = new Point(right - btnExtensions.Width, 7); right -= btnExtensions.Width + 5;
             btnSplit.Location = new Point(right - btnSplit.Width, 7); right -= btnSplit.Width + 5;
             btnTogglePentest.Location = new Point(right - btnTogglePentest.Width, 7); right -= btnTogglePentest.Width + 5;
             btnToggleDev.Location = new Point(right - btnToggleDev.Width, 7); right -= btnToggleDev.Width + 5;
@@ -601,6 +607,22 @@ namespace NovaBrowser {
             this.Text = (string.IsNullOrEmpty(tab.PageTitle) ? "NovaLite Browser " + APP_VERSION : tab.PageTitle + " - NovaLite Browser " + APP_VERSION);
 
             RebuildTabBar();
+        }
+
+        private async void OpenExtensionsManager() {
+            var tab = ActiveTab;
+            if (tab == null) {
+                MessageBox.Show(this, "Tidak ada tab aktif.", "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            var core = await tab.WaitForCoreWebView2Async();
+            if (core == null) {
+                MessageBox.Show(this, "WebView2 belum siap pada tab ini.", "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            using (var dlg = new ExtensionManagerForm(core.Profile, tab.GetUserDataFolder())) {
+                dlg.ShowDialog(this);
+            }
         }
 
         private void ShowSplitMenu() {
