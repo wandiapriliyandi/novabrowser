@@ -11,6 +11,13 @@ namespace NovaBrowser {
 
         [STAThread]
         static void Main(string[] args) {
+            // HttpWebRequest (dipakai side panel untuk menyajikan ulang dokumen muse.ai)
+            // gagal TLS ke server modern tanpa TLS 1.2 eksplisit di .NET Framework lama.
+            try {
+                System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
+                System.Net.ServicePointManager.Expect100Continue = false;
+            } catch { }
+
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);

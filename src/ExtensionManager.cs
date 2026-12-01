@@ -262,6 +262,263 @@ namespace NovaBrowser {
             }
             return list;
         }
+
+        private static int SkipWhitespace(string json, int index) {
+            while (index < json.Length && char.IsWhiteSpace(json[index])) {
+                index++;
+            }
+            return index;
+        }
+
+        private static int SkipJsonString(string json, int startQuoteIndex) {
+            int i = startQuoteIndex + 1;
+            while (i < json.Length) {
+                char c = json[i];
+                if (c == '\\') {
+                    i += 2;
+                    continue;
+                }
+                if (c == '"') {
+                    return i;
+                }
+                i++;
+            }
+            return json.Length - 1;
+        }
+
+        private static string ReadJsonString(string json, int startQuoteIndex, out int endQuoteIndex) {
+            var sb = new StringBuilder();
+            int i = startQuoteIndex + 1;
+            while (i < json.Length) {
+                char c = json[i];
+                if (c == '\\' && i + 1 < json.Length) {
+                    char esc = json[i + 1];
+                    switch (esc) {
+                        case '"': sb.Append('"'); break;
+                        case '\\': sb.Append('\\'); break;
+                        case '/': sb.Append('/'); break;
+                        case 'n': sb.Append('\n'); break;
+                        case 'r': sb.Append('\r'); break;
+                        case 't': sb.Append('\t'); break;
+                        default: sb.Append(esc); break;
+                    }
+                    i += 2;
+                    continue;
+                }
+                if (c == '"') {
+                    endQuoteIndex = i;
+                    return sb.ToString();
+                }
+                sb.Append(c);
+                i++;
+            }
+            endQuoteIndex = json.Length - 1;
+            return sb.ToString();
+        }
+
+        public static string ExtractTopLevelObjectBlock(string json, string key) {
+            if (string.IsNullOrEmpty(json) || string.IsNullOrEmpty(key)) return null;
+            int depth = 0;
+            int i = 0;
+            while (i < json.Length) {
+                char c = json[i];
+                if (c == '"') {
+                    int endQ;
+                    string propName = ReadJsonString(json, i, out endQ);
+                    i = endQ + 1;
+                    if (depth == 1 && string.Equals(propName, key, StringComparison.Ordinal)) {
+                        int j = SkipWhitespace(json, i);
+                        if (j < json.Length && json[j] == ':') {
+                            j = SkipWhitespace(json, j + 1);
+                            if (j < json.Length && json[j] == '{') {
+                                int blockStart = j;
+                                int blockDepth = 0;
+                                int k = j;
+                                while (k < json.Length) {
+                                    char bc = json[k];
+                                    if (bc == '"') {
+                                        k = SkipJsonString(json, k) + 1;
+                                        continue;
+                                    }
+                                    if (bc == '{') blockDepth++;
+                                    else if (bc == '}') {
+                                        blockDepth--;
+                                        if (blockDepth == 0) {
+                                            return json.Substring(blockStart, k - blockStart + 1);
+                                        }
+                                    }
+                                    k++;
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (c == '{') depth++;
+                else if (c == '}') depth--;
+                i++;
+            }
+            return null;
+        }
+
+        public static string ExtractStringProperty(string jsonObject, string key) {
+            if (string.IsNullOrEmpty(jsonObject) || string.IsNullOrEmpty(key)) return null;
+            int depth = 0;
+            int i = 0;
+            while (i < jsonObject.Length) {
+                char c = jsonObject[i];
+                if (c == '"') {
+                    int endQ;
+                    string propName = ReadJsonString(jsonObject, i, out endQ);
+                    i = endQ + 1;
+                    if (depth == 1 && string.Equals(propName, key, StringComparison.Ordinal)) {
+                        int j = SkipWhitespace(jsonObject, i);
+                        if (j < jsonObject.Length && jsonObject[j] == ':') {
+                            j = SkipWhitespace(jsonObject, j + 1);
+                            if (j < jsonObject.Length && jsonObject[j] == '"') {
+                                int valEnd;
+                                return ReadJsonString(jsonObject, j, out valEnd);
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (c == '{') depth++;
+                else if (c == '}') depth--;
+                i++;
+            }
+            return null;
+        }
+
+        public static string GetExtensionUiPath(string manifestJson) {
+            if (string.IsNullOrEmpty(manifestJson)) return null;
+            string[] candidates = new string[] {
+                ExtractStringProperty(ExtractTopLevelObjectBlock(manifestJson, "side_panel"), "default_path"),
+                ExtractStringProperty(ExtractTopLevelObjectBlock(manifestJson, "action"), "default_popup"),
+                ExtractStringProperty(ExtractTopLevelObjectBlock(manifestJson, "browser_action"), "default_popup"),
+                ExtractStringProperty(ExtractTopLevelObjectBlock(manifestJson, "options_ui"), "page"),
+                ExtractStringProperty(manifestJson, "options_page")
+            };
+            for (int i = 0; i < candidates.Length; i++) {
+                if (!string.IsNullOrWhiteSpace(candidates[i])) {
+                    string normalized = candidates[i].Trim().TrimStart('/');
+                    if (!string.IsNullOrEmpty(normalized)) {
+                        return normalized;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static string ResolveLocalizedName(string rawName, string folder, string defaultLocale) {
+            if (string.IsNullOrEmpty(rawName)) return rawName;
+            string trimmed = rawName.Trim();
+            if (!trimmed.StartsWith("__MSG_", StringComparison.OrdinalIgnoreCase) || !trimmed.EndsWith("__", StringComparison.Ordinal)) {
+                return rawName;
+            }
+            string msgKey = trimmed.Substring(6, trimmed.Length - 8);
+            if (string.IsNullOrEmpty(msgKey)) return rawName;
+
+            string localesDir = Path.Combine(folder, "_locales");
+            if (!Directory.Exists(localesDir)) return rawName;
+
+            var localeCandidates = new List<string>();
+            if (!string.IsNullOrEmpty(defaultLocale)) localeCandidates.Add(defaultLocale.Trim());
+            localeCandidates.Add("en");
+            localeCandidates.Add("en_US");
+            try {
+                string[] subDirs = Directory.GetDirectories(localesDir);
+                for (int i = 0; i < subDirs.Length; i++) {
+                    string locName = Path.GetFileName(subDirs[i]);
+                    if (!string.IsNullOrEmpty(locName) && !localeCandidates.Contains(locName)) {
+                        localeCandidates.Add(locName);
+                    }
+                }
+            } catch { }
+
+            for (int i = 0; i < localeCandidates.Count; i++) {
+                string msgPath = Path.Combine(Path.Combine(localesDir, localeCandidates[i]), "messages.json");
+                if (!File.Exists(msgPath)) continue;
+                try {
+                    string msgJson = File.ReadAllText(msgPath, Encoding.UTF8);
+                    string block = ExtractTopLevelObjectBlock(msgJson, msgKey);
+                    string msg = ExtractStringProperty(block, "message");
+                    if (!string.IsNullOrWhiteSpace(msg)) {
+                        return msg.Trim();
+                    }
+                } catch { }
+            }
+            return rawName;
+        }
+
+        public static string ResolveExtensionFolder(CoreWebView2BrowserExtension ext, string userDataFolder) {
+            if (ext == null || string.IsNullOrEmpty(userDataFolder)) return null;
+            List<string> rawFolders = LoadRegistry(userDataFolder);
+            var folders = new List<string>();
+            for (int i = 0; i < rawFolders.Count; i++) {
+                string f = rawFolders[i];
+                if (!string.IsNullOrEmpty(f) && Directory.Exists(f) && File.Exists(Path.Combine(f, "manifest.json"))) {
+                    folders.Add(f);
+                }
+            }
+            if (folders.Count == 0) return null;
+
+            string extName = ext.Name != null ? ext.Name.Trim() : "";
+            int bestScore = 0;
+            var bestFolders = new List<string>();
+            var uiFolders = new List<string>();
+
+            for (int i = 0; i < folders.Count; i++) {
+                string folder = folders[i];
+                string manifestJson;
+                try {
+                    manifestJson = File.ReadAllText(Path.Combine(folder, "manifest.json"), Encoding.UTF8);
+                } catch {
+                    continue;
+                }
+
+                string rawName = ExtractStringProperty(manifestJson, "name") ?? "";
+                string defaultLocale = ExtractStringProperty(manifestJson, "default_locale") ?? "";
+                string resolvedName = ResolveLocalizedName(rawName, folder, defaultLocale) ?? "";
+                string folderName = Path.GetFileName(folder) ?? "";
+
+                if (!string.IsNullOrEmpty(GetExtensionUiPath(manifestJson))) {
+                    uiFolders.Add(folder);
+                }
+
+                int score = 0;
+                if (!string.IsNullOrEmpty(extName)) {
+                    if (string.Equals(resolvedName.Trim(), extName, StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(rawName.Trim(), extName, StringComparison.OrdinalIgnoreCase)) {
+                        score = 3;
+                    } else if (string.Equals(folderName.Trim(), extName, StringComparison.OrdinalIgnoreCase) ||
+                               (!string.IsNullOrEmpty(resolvedName) &&
+                                (extName.IndexOf(resolvedName.Trim(), StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                 resolvedName.Trim().IndexOf(extName, StringComparison.OrdinalIgnoreCase) >= 0))) {
+                        score = 2;
+                    }
+                }
+
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestFolders.Clear();
+                    bestFolders.Add(folder);
+                } else if (score == bestScore && score > 0) {
+                    bestFolders.Add(folder);
+                }
+            }
+
+            if (bestScore > 0 && bestFolders.Count == 1) {
+                return bestFolders[0];
+            }
+            if (folders.Count == 1) {
+                return folders[0];
+            }
+            if (uiFolders.Count == 1) {
+                return uiFolders[0];
+            }
+            return null;
+        }
     }
 
     /// <summary>
@@ -270,17 +527,20 @@ namespace NovaBrowser {
     public class ExtensionManagerForm : Form {
         private readonly CoreWebView2Profile profile;
         private readonly string userDataFolder;
+        private readonly Action<string, string, string> onRunExtension;
         private ListView lvExtensions;
         private Button btnAdd;
+        private Button btnRun;
         private Button btnToggle;
         private Button btnRemove;
         private Button btnClose;
         private Label lblNote;
         private readonly List<CoreWebView2BrowserExtension> currentExtensions = new List<CoreWebView2BrowserExtension>();
 
-        public ExtensionManagerForm(CoreWebView2Profile profile, string userDataFolder) {
+        public ExtensionManagerForm(CoreWebView2Profile profile, string userDataFolder, Action<string, string, string> onRunExtension = null) {
             this.profile = profile;
             this.userDataFolder = userDataFolder;
+            this.onRunExtension = onRunExtension;
             InitializeUI();
             this.Load += async (s, e) => await RefreshListAsync();
         }
@@ -328,6 +588,9 @@ namespace NovaBrowser {
             btnAdd = CreateButton("+ Tambah dari Folder", Color.FromArgb(37, 99, 235));
             btnAdd.Click += async (s, e) => await OnAddClickedAsync();
 
+            btnRun = CreateButton("▶ Run", Color.FromArgb(16, 185, 129));
+            btnRun.Click += async (s, e) => await OnRunClickedAsync();
+
             btnToggle = CreateButton("Aktifkan/Nonaktifkan", Color.FromArgb(51, 65, 85));
             btnToggle.Click += async (s, e) => await OnToggleClickedAsync();
 
@@ -338,6 +601,7 @@ namespace NovaBrowser {
             btnClose.Click += (s, e) => this.Close();
 
             pnlButtons.Controls.Add(btnAdd);
+            pnlButtons.Controls.Add(btnRun);
             pnlButtons.Controls.Add(btnToggle);
             pnlButtons.Controls.Add(btnRemove);
             pnlButtons.Controls.Add(btnClose);
@@ -429,6 +693,69 @@ namespace NovaBrowser {
                 await RefreshListAsync();
             } catch (Exception ex) {
                 MessageBox.Show(this, "Gagal menghapus ekstensi:\n" + ex.Message, "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private async Task OnRunClickedAsync() {
+            var ext = GetSelectedExtension();
+            if (ext == null) {
+                MessageBox.Show(this, "Pilih ekstensi terlebih dahulu.", "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string extTitle = string.IsNullOrEmpty(ext.Name) ? ext.Id : ext.Name;
+            if (!ext.IsEnabled) {
+                try {
+                    await ExtensionManager.SetEnabledAsync(ext, true);
+                } catch (Exception ex) {
+                    string err = "Gagal mengaktifkan ekstensi \"" + extTitle + "\": " + ex.Message;
+                    if (onRunExtension != null) {
+                        onRunExtension(extTitle, null, err);
+                        this.Close();
+                    } else {
+                        MessageBox.Show(this, err, "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    }
+                    return;
+                }
+            }
+
+            string folder = ExtensionManager.ResolveExtensionFolder(ext, userDataFolder);
+            if (string.IsNullOrEmpty(folder)) {
+                string err = "Folder ekstensi tidak dapat dipastikan dari daftar profil ini, jadi halaman UI-nya tidak dapat dibuka otomatis.";
+                if (onRunExtension != null) {
+                    onRunExtension(extTitle, null, err);
+                    this.Close();
+                } else {
+                    MessageBox.Show(this, err, "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                return;
+            }
+
+            string uiPath = null;
+            try {
+                string manifestJson = File.ReadAllText(Path.Combine(folder, "manifest.json"), Encoding.UTF8);
+                uiPath = ExtensionManager.GetExtensionUiPath(manifestJson);
+            } catch {
+                uiPath = null;
+            }
+
+            if (string.IsNullOrEmpty(uiPath)) {
+                string err = "Ekstensi \"" + extTitle + "\" tidak memiliki halaman UI (side_panel, popup action, maupun options page), jadi tidak ada yang dapat ditampilkan di side panel.";
+                if (onRunExtension != null) {
+                    onRunExtension(extTitle, null, err);
+                    this.Close();
+                } else {
+                    MessageBox.Show(this, err, "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+
+            string url = "chrome-extension://" + ext.Id + "/" + uiPath;
+            if (onRunExtension != null) {
+                onRunExtension(extTitle, url, null);
+                this.Close();
+            } else {
+                MessageBox.Show(this, "URL UI Ekstensi:\n" + url, "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
     }

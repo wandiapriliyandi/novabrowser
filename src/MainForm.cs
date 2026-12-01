@@ -4,9 +4,13 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
 
 namespace NovaBrowser {
     public class MainForm : Form {
@@ -84,6 +88,18 @@ namespace NovaBrowser {
         private Panel pnlBrowserHost;
         private Button btnSplit;
         private Button btnExtensions;
+        private Button btnSidePanel;
+        private Panel pnlSidePanel;
+        private Splitter splitterSidePanel;
+        private Panel pnlSidePanelHeader;
+        private Label lblSidePanelTitle;
+        private Button btnCloseSidePanel;
+        private Panel pnlSidePanelBody;
+        private Label lblSidePanelMessage;
+        private WebView2 sidePanelWebView;
+        private string sidePanelProfileName;
+        private CoreWebView2Environment sidePanelEnv;
+        private bool isSidePanelInitializing = false;
         private int splitCount = 1;
         private BrowserTab[] splitSlots = new BrowserTab[4];
         private int activeSplitSlot = 0;
@@ -115,7 +131,7 @@ namespace NovaBrowser {
         private SplitContainer splitInnerRight;
         private bool isAdjustingSplitters = false;
 
-        public const string APP_VERSION = "v1.9.12";
+        public const string APP_VERSION = "v1.10.12";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -346,6 +362,10 @@ namespace NovaBrowser {
             btnExtensions.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
             btnExtensions.BackColor = Color.FromArgb(30, 41, 59);
 
+            btnSidePanel = CreateNavButton("◨ Panel", (s, e) => ToggleSidePanel());
+            btnSidePanel.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            btnSidePanel.BackColor = Color.FromArgb(30, 41, 59);
+
             // Susun Nav Bar secara absolut/docked
             pnlNav.Resize += (s, e) => LayoutNavBar();
 
@@ -395,7 +415,75 @@ namespace NovaBrowser {
             statusStrip.Items.Add(statusRam);
             statusStrip.Items.Add(statusUpdate);
 
+            // 4b. Side Panel (kanan, di luar pnlBrowserHost)
+            pnlSidePanel = new Panel() {
+                Dock = DockStyle.Right,
+                Width = 360,
+                MinimumSize = new Size(220, 0),
+                BackColor = Color.FromArgb(15, 23, 42),
+                Visible = false
+            };
+
+            pnlSidePanelHeader = new Panel() {
+                Dock = DockStyle.Top,
+                Height = 30,
+                BackColor = Color.FromArgb(30, 41, 59),
+                Padding = new Padding(8, 0, 4, 0)
+            };
+
+            lblSidePanelTitle = new Label() {
+                Text = "Side Panel",
+                Dock = DockStyle.Fill,
+                ForeColor = Color.FromArgb(241, 245, 249),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            btnCloseSidePanel = new Button() {
+                Text = "✕",
+                Dock = DockStyle.Right,
+                Width = 28,
+                FlatStyle = FlatStyle.Flat,
+                ForeColor = Color.FromArgb(148, 163, 184),
+                BackColor = Color.FromArgb(30, 41, 59),
+                Cursor = Cursors.Hand
+            };
+            btnCloseSidePanel.FlatAppearance.BorderSize = 0;
+            btnCloseSidePanel.Click += (s, e) => HideSidePanel();
+
+            pnlSidePanelHeader.Controls.Add(lblSidePanelTitle);
+            pnlSidePanelHeader.Controls.Add(btnCloseSidePanel);
+
+            pnlSidePanelBody = new Panel() {
+                Dock = DockStyle.Fill,
+                BackColor = Color.FromArgb(15, 23, 42)
+            };
+
+            lblSidePanelMessage = new Label() {
+                Text = "Pilih ekstensi lalu klik ▶ Run di menu 🧩 Ext untuk membuka halaman UI-nya di sini.",
+                Dock = DockStyle.Fill,
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Font = new Font("Segoe UI", 9f),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Padding = new Padding(16)
+            };
+
+            pnlSidePanelBody.Controls.Add(lblSidePanelMessage);
+            pnlSidePanel.Controls.Add(pnlSidePanelBody);
+            pnlSidePanel.Controls.Add(pnlSidePanelHeader);
+
+            splitterSidePanel = new Splitter() {
+                Dock = DockStyle.Right,
+                Width = 5,
+                MinExtra = 240,
+                MinSize = 220,
+                BackColor = Color.FromArgb(51, 65, 85),
+                Visible = false
+            };
+
             this.Controls.Add(pnlBrowserHost);
+            this.Controls.Add(splitterSidePanel);
+            this.Controls.Add(pnlSidePanel);
             this.Controls.Add(pnlHeader);
             this.Controls.Add(statusStrip);
 
@@ -414,6 +502,7 @@ namespace NovaBrowser {
             btnOpenDevTools.Location = new Point(right - btnOpenDevTools.Width, 7); right -= btnOpenDevTools.Width + 5;
             btnUpdateNav.Location = new Point(right - btnUpdateNav.Width, 7); right -= btnUpdateNav.Width + 5;
             btnExtensions.Location = new Point(right - btnExtensions.Width, 7); right -= btnExtensions.Width + 5;
+            btnSidePanel.Location = new Point(right - btnSidePanel.Width, 7); right -= btnSidePanel.Width + 5;
             btnSplit.Location = new Point(right - btnSplit.Width, 7); right -= btnSplit.Width + 5;
             btnTogglePentest.Location = new Point(right - btnTogglePentest.Width, 7); right -= btnTogglePentest.Width + 5;
             btnToggleDev.Location = new Point(right - btnToggleDev.Width, 7); right -= btnToggleDev.Width + 5;
@@ -607,6 +696,7 @@ namespace NovaBrowser {
             this.Text = (string.IsNullOrEmpty(tab.PageTitle) ? "NovaLite Browser " + APP_VERSION : tab.PageTitle + " - NovaLite Browser " + APP_VERSION);
 
             RebuildTabBar();
+            NotifySidePanelProfileChangedIfNeeded();
         }
 
         private async void OpenExtensionsManager() {
@@ -620,8 +710,232 @@ namespace NovaBrowser {
                 MessageBox.Show(this, "WebView2 belum siap pada tab ini.", "Ekstensi", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            using (var dlg = new ExtensionManagerForm(core.Profile, tab.GetUserDataFolder())) {
+            using (var dlg = new ExtensionManagerForm(core.Profile, tab.GetUserDataFolder(), (title, url, err) => StartRunExtensionInSidePanel(title, url, err))) {
                 dlg.ShowDialog(this);
+            }
+        }
+
+        private async void StartRunExtensionInSidePanel(string title, string url, string errorMessage) {
+            await RunExtensionInSidePanelAsync(title, url, errorMessage);
+        }
+
+        private void ToggleSidePanel() {
+            bool show = !pnlSidePanel.Visible;
+            pnlSidePanel.Visible = show;
+            splitterSidePanel.Visible = show;
+            if (show) {
+                var ignored = SyncSidePanelToActiveProfileAsync();
+            }
+        }
+
+        private void HideSidePanel() {
+            pnlSidePanel.Visible = false;
+            splitterSidePanel.Visible = false;
+        }
+
+        private void ShowSidePanelMessage(string title, string message) {
+            if (IsDisposed || Disposing) return;
+            pnlSidePanel.Visible = true;
+            splitterSidePanel.Visible = true;
+            if (!string.IsNullOrEmpty(title)) {
+                lblSidePanelTitle.Text = title;
+            }
+            lblSidePanelMessage.Text = message ?? "";
+            lblSidePanelMessage.Visible = true;
+            lblSidePanelMessage.BringToFront();
+        }
+
+        private async Task<CoreWebView2> EnsureSidePanelWebViewAsync() {
+            if (isSidePanelInitializing) return null;
+            var tab = ActiveTab;
+            if (tab == null) {
+                ShowSidePanelMessage("Side Panel", "Tidak ada tab aktif untuk menentukan profil side panel.");
+                return null;
+            }
+
+            isSidePanelInitializing = true;
+            try {
+                var tabCore = await tab.WaitForCoreWebView2Async();
+                if (IsDisposed || Disposing) return null;
+                if (tabCore == null || tab.Environment == null) {
+                    return null;
+                }
+
+                string targetProfile = tab.ProfileName;
+                CoreWebView2Environment targetEnv = tab.Environment;
+
+                if (sidePanelWebView != null &&
+                    !sidePanelWebView.IsDisposed &&
+                    sidePanelWebView.CoreWebView2 != null &&
+                    string.Equals(sidePanelProfileName, targetProfile, StringComparison.OrdinalIgnoreCase) &&
+                    object.ReferenceEquals(sidePanelEnv, targetEnv)) {
+                    return sidePanelWebView.CoreWebView2;
+                }
+
+                if (sidePanelWebView != null) {
+                    pnlSidePanelBody.Controls.Remove(sidePanelWebView);
+                    sidePanelWebView.Dispose();
+                    sidePanelWebView = null;
+                }
+
+                sidePanelProfileName = null;
+                sidePanelEnv = null;
+
+                var newWebView = new WebView2() {
+                    Dock = DockStyle.Fill
+                };
+                pnlSidePanelBody.Controls.Add(newWebView);
+                await newWebView.EnsureCoreWebView2Async(targetEnv);
+                if (IsDisposed || Disposing || newWebView.IsDisposed) {
+                    return null;
+                }
+
+                HookSidePanelFrameRewrite(newWebView.CoreWebView2, targetEnv);
+
+                sidePanelWebView = newWebView;
+                sidePanelProfileName = targetProfile;
+                sidePanelEnv = targetEnv;
+                return sidePanelWebView.CoreWebView2;
+            } finally {
+                isSidePanelInitializing = false;
+            }
+        }
+
+        // Diagnosis CDP (2 Des 2026): iframe https://muse.ai/?surface=chrome_side_panel di dalam
+        // halaman panel ekstensi diblokir browser karena respons muse.ai membawa CSP
+        // frame-ancestors 'self' (Network.loadingFailed ERR_BLOCKED_BY_RESPONSE), sehingga
+        // panel berhenti di "Connecting to Muse...". Khusus WebView side panel ini, dokumen
+        // muse.ai / auth.muse.ai diambil ulang dari sisi host dan disajikan kembali dengan
+        // HANYA arahan frame-ancestors yang dibuang (sisa CSP & header lain utuh).
+        private void HookSidePanelFrameRewrite(CoreWebView2 core, CoreWebView2Environment env) {
+            if (core == null || env == null) return;
+            try {
+                core.AddWebResourceRequestedFilter("https://muse.ai/*", CoreWebView2WebResourceContext.Document);
+                core.AddWebResourceRequestedFilter("https://auth.muse.ai/*", CoreWebView2WebResourceContext.Document);
+                core.WebResourceRequested += async (s, e) => {
+                    await RewriteFramedDocumentAsync(core, env, e);
+                };
+            } catch { }
+        }
+
+        private async Task RewriteFramedDocumentAsync(CoreWebView2 core, CoreWebView2Environment env, CoreWebView2WebResourceRequestedEventArgs e) {
+            var deferral = e.GetDeferral();
+            try {
+                if (e.Request == null || !string.Equals(e.Request.Method, "GET", StringComparison.OrdinalIgnoreCase)) return;
+                string uri = e.Request.Uri;
+                if (string.IsNullOrEmpty(uri)) return;
+
+                string cookieHeader = "";
+                try {
+                    var cookies = await core.CookieManager.GetCookiesAsync(uri);
+                    var csb = new StringBuilder();
+                    foreach (var c in cookies) {
+                        if (csb.Length > 0) csb.Append("; ");
+                        csb.Append(c.Name);
+                        csb.Append("=");
+                        csb.Append(c.Value);
+                    }
+                    cookieHeader = csb.ToString();
+                } catch { }
+
+                var request = (HttpWebRequest)WebRequest.Create(uri);
+                request.Method = "GET";
+                request.AllowAutoRedirect = true;
+                request.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+                request.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0";
+                if (!string.IsNullOrEmpty(cookieHeader)) {
+                    request.Headers["Cookie"] = cookieHeader;
+                }
+
+                using (var response = (HttpWebResponse)await request.GetResponseAsync()) {
+                    var ms = new MemoryStream();
+                    using (var rs = response.GetResponseStream()) {
+                        if (rs != null) await rs.CopyToAsync(ms);
+                    }
+                    ms.Position = 0;
+
+                    var hb = new StringBuilder();
+                    foreach (string key in response.Headers.AllKeys) {
+                        string lower = key.ToLowerInvariant();
+                        if (lower == "x-frame-options" || lower == "content-length" ||
+                            lower == "content-encoding" || lower == "transfer-encoding") {
+                            continue;
+                        }
+                        string value = response.Headers[key];
+                        if (lower == "content-security-policy") {
+                            value = StripFrameAncestorsDirective(value);
+                            if (string.IsNullOrEmpty(value)) continue;
+                        }
+                        hb.Append(key);
+                        hb.Append(": ");
+                        hb.Append(value);
+                        hb.Append("\r\n");
+                    }
+
+                    e.Response = env.CreateWebResourceResponse(ms, (int)response.StatusCode, response.StatusDescription, hb.ToString());
+                }
+            } catch {
+                // Gagal mengambil ulang: jangan set e.Response, muatan asli berjalan apa adanya.
+            } finally {
+                deferral.Complete();
+            }
+        }
+
+        private static string StripFrameAncestorsDirective(string csp) {
+            if (string.IsNullOrEmpty(csp)) return csp;
+            var kept = new List<string>();
+            string[] parts = csp.Split(';');
+            foreach (string part in parts) {
+                string seg = part.Trim();
+                if (seg.Length == 0) continue;
+                if (seg.StartsWith("frame-ancestors", StringComparison.OrdinalIgnoreCase)) continue;
+                kept.Add(seg);
+            }
+            return string.Join("; ", kept.ToArray());
+        }
+
+        private async Task RunExtensionInSidePanelAsync(string title, string url, string errorMessage) {
+            if (IsDisposed || Disposing) return;
+            pnlSidePanel.Visible = true;
+            splitterSidePanel.Visible = true;
+
+            if (!string.IsNullOrEmpty(errorMessage)) {
+                ShowSidePanelMessage(title, errorMessage);
+                return;
+            }
+
+            try {
+                var core = await EnsureSidePanelWebViewAsync();
+                if (IsDisposed || Disposing) return;
+                if (core == null) {
+                    ShowSidePanelMessage(title, "WebView2 side panel belum siap (tab aktif belum selesai dimuat).");
+                    return;
+                }
+                lblSidePanelMessage.Visible = false;
+                lblSidePanelTitle.Text = string.IsNullOrEmpty(title) ? "Side Panel" : title;
+                core.Navigate(url);
+            } catch (Exception ex) {
+                ShowSidePanelMessage(title, "Gagal memuat halaman ekstensi di side panel: " + ex.Message);
+            }
+        }
+
+        private async Task SyncSidePanelToActiveProfileAsync() {
+            if (IsDisposed || Disposing || !pnlSidePanel.Visible) return;
+            var tab = ActiveTab;
+            if (tab == null) return;
+            try {
+                var core = await EnsureSidePanelWebViewAsync();
+                if (IsDisposed || Disposing || core == null) return;
+                ShowSidePanelMessage("Side Panel", "Side panel kini memakai profil " + tab.ProfileName + ".");
+            } catch (Exception ex) {
+                ShowSidePanelMessage("Side Panel", "Gagal menyinkronkan profil side panel: " + ex.Message);
+            }
+        }
+
+        private void NotifySidePanelProfileChangedIfNeeded() {
+            if (pnlSidePanel != null && pnlSidePanel.Visible && ActiveTab != null &&
+                !string.Equals(ActiveTab.ProfileName, sidePanelProfileName, StringComparison.OrdinalIgnoreCase)) {
+                var ignored = SyncSidePanelToActiveProfileAsync();
             }
         }
 
@@ -982,6 +1296,7 @@ namespace NovaBrowser {
                 this.Text = (string.IsNullOrEmpty(tab.PageTitle) ? "NovaLite Browser " + APP_VERSION : tab.PageTitle + " - NovaLite Browser " + APP_VERSION);
                 statusLabel.Text = "Panel " + (activeSplitSlot + 1) + " [" + tab.ProfileName + "]";
                 RebuildTabBar();
+                NotifySidePanelProfileChangedIfNeeded();
             }
         }
 
@@ -1593,6 +1908,7 @@ namespace NovaBrowser {
             UpdateMemoryStatus();
             MessageBox.Show(this, "Beralih ke profil: " + profileName + ".\nTab baru akan menggunakan direktori profil & cookies terpisah di folder profiles/" + profileName, "Ganti Profil", MessageBoxButtons.OK, MessageBoxIcon.Information);
             AddNewTab("novalite://newtab", true);
+            NotifySidePanelProfileChangedIfNeeded();
         }
 
         private void UpdateProfileAccent(string profileName) {

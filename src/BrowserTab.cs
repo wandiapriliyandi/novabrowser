@@ -35,6 +35,7 @@ namespace NovaBrowser {
         private ProfileManager profileManager;
         private bool isInitialized = false;
         private bool isPopupMode = false;
+        private CoreWebView2Environment activeEnvironment;
         private TaskCompletionSource<CoreWebView2> coreReadyTcs = new TaskCompletionSource<CoreWebView2>();
         private string pendingUrl = "";
 
@@ -56,6 +57,9 @@ namespace NovaBrowser {
         }
         public CoreWebView2 Core {
             get { return webView != null ? webView.CoreWebView2 : null; }
+        }
+        public CoreWebView2Environment Environment {
+            get { return activeEnvironment; }
         }
         public string GetUserDataFolder() {
             return profileManager != null ? profileManager.GetUserDataFolder() : "";
@@ -131,6 +135,7 @@ namespace NovaBrowser {
                     }
                 }
 
+                this.activeEnvironment = environment;
                 await webView.EnsureCoreWebView2Async(environment);
 
                 ConfigureSettings();

@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.9.12` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.10.12` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.9.12-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.10.12-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,15 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.9.12` (Rilis Saat Ini)
+### Versi `v1.10.12` (Rilis Saat Ini)
+- **Side Panel & Tombol `▶ Run` Ekstensi (PC)**:
+  - Side Panel di sisi kanan jendela (lebar awal 360px, dapat digeser dengan splitter, tombol **◨ Panel** di bar navigasi).
+  - `WebView2` side panel memakai `CoreWebView2Environment` profil aktif dan otomatis mengikuti pergantian profil/tab/slot split tanpa mengganggu Split View.
+  - Tombol **▶ Run** di panel Ekstensi (**🧩 Ext**) membuka halaman UI ekstensi (`side_panel` > `action.default_popup` > `browser_action.default_popup` > `options_ui.page` > `options_page`) di side panel, atau menampilkan pesan jelas di panel bila ekstensi tidak memiliki halaman UI.
+  - **Diagnosis "Connecting to Muse…" (CDP, 2 Des 2026)**: halaman panel Muse terbukti termuat dalam konteks ekstensi (chrome.runtime.id cocok, service worker terdaftar), tetapi iframe `https://muse.ai/?surface=chrome_side_panel` diblokir browser — `ERR_BLOCKED_BY_RESPONSE` karena CSP `frame-ancestors 'self'` dari muse.ai — sehingga pesan `panel.ready` tidak pernah tiba. Side panel kini menyajikan ulang dokumen `muse.ai`/`auth.muse.ai` dari sisi host dengan HANYA arahan `frame-ancestors` yang dibuang (sisa CSP & header lain utuh, khusus WebView side panel); di harness PC, dokumen iframe sesudah itu termuat penuh (200, ±82 KB, JS jalan). Sesudah gerbang ini, status koneksi bergantung pada login muse.ai di profil tersebut dan pada native messaging host `com.meta.muse.endo` (terbukti tidak terpasang di PC — `connectNative` berakhir "Specified native messaging host not found") yang tidak disediakan WebView2.
+  - **Batas Kejujuran**: Side panel ini adalah wadah tampilan `WebView2`, **bukan** implementasi `chrome.sidePanel` API. Ekstensi yang bergantung pada `chrome.sidePanel` / `nativeMessaging` / `identity` (misalnya *Muse from Meta*) mungkin tetap berhenti di status koneksi; hal tersebut hanya dapat terbukti atau terbantah lewat uji klik **▶ Run** langsung di PC.
+
+### Versi `v1.9.12`
 - **Ekstensi Chrome (PC / WebView2)**: Panel **🧩 Ext** per profil untuk menambah ekstensi dari folder unpacked (`manifest.json` di root), melihat daftar, mengaktifkan/menonaktifkan, dan menghapus ekstensi secara persisten per profil.
   - **Batasan**: Instal langsung dari Chrome Web Store dan file `.crx` tidak didukung (harus diunduh/ekstrak ke folder unpacked terlebih dahulu). Ekstensi yang membutuhkan API khusus Chrome (`chrome.sidePanel`, `chrome.nativeMessaging`, `chrome.identity` — misalnya *Muse for Chrome*) dapat gagal di WebView2. Android tidak mendukung ekstensi.
 
