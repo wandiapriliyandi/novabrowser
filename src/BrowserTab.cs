@@ -59,6 +59,7 @@ namespace NovaBrowser {
         public event Action<BrowserTab, string> UrlChanged;
         public event Action<BrowserTab, bool> LoadingStateChanged;
         public event Action<BrowserTab> CloseRequested;
+        public event Action<BrowserTab> PanelActivated;
 
         public BrowserTab(MainForm form, ProfileManager profMgr, string initialUrl = "", bool isPopup = false) {
             this.mainForm = form;
@@ -68,6 +69,7 @@ namespace NovaBrowser {
             this.pendingUrl = string.IsNullOrEmpty(initialUrl) ? "about:blank" : initialUrl;
             this.Dock = DockStyle.Fill;
             this.BackColor = Color.FromArgb(15, 23, 42);
+            this.Enter += (s, e) => { if (PanelActivated != null) PanelActivated(this); };
 
             InitializeWebView();
         }
@@ -81,6 +83,7 @@ namespace NovaBrowser {
                 webView = new WebView2() {
                     Dock = DockStyle.Fill
                 };
+                webView.GotFocus += (s, e) => { if (PanelActivated != null) PanelActivated(this); };
                 this.Controls.Add(webView);
 
                 string userDataFolder = profileManager.GetUserDataFolder();

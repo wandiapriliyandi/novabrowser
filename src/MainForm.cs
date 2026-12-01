@@ -82,6 +82,13 @@ namespace NovaBrowser {
 
         // Content & Status
         private Panel pnlBrowserHost;
+        private Button btnSplit;
+        private int splitCount = 1;
+        private BrowserTab[] splitSlots = new BrowserTab[4];
+        private int activeSplitSlot = 0;
+        private Panel[] slotWrappers = new Panel[4];
+        private Panel[] slotContentHosts = new Panel[4];
+        private Label[] slotHeaderLabels = new Label[4];
         private StatusStrip statusStrip;
         private ToolStripStatusLabel statusLabel;
         private ToolStripStatusLabel statusRam;
@@ -102,7 +109,7 @@ namespace NovaBrowser {
             }
         }
 
-        public const string APP_VERSION = "v1.7.11";
+        public const string APP_VERSION = "v1.8.11";
 
         public MainForm(string initialUrl = null, bool appMode = false) {
             this.IsAppMode = appMode;
@@ -325,6 +332,10 @@ namespace NovaBrowser {
             btnUpdateNav.ForeColor = Color.FromArgb(52, 211, 153);
             btnUpdateNav.BackColor = Color.FromArgb(30, 41, 59);
 
+            btnSplit = CreateNavButton("◫ Split", (s, e) => ShowSplitMenu());
+            btnSplit.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            btnSplit.BackColor = Color.FromArgb(30, 41, 59);
+
             // Susun Nav Bar secara absolut/docked
             pnlNav.Resize += (s, e) => LayoutNavBar();
 
@@ -392,6 +403,7 @@ namespace NovaBrowser {
             int right = pnlNav.Width - 8;
             btnOpenDevTools.Location = new Point(right - btnOpenDevTools.Width, 7); right -= btnOpenDevTools.Width + 5;
             btnUpdateNav.Location = new Point(right - btnUpdateNav.Width, 7); right -= btnUpdateNav.Width + 5;
+            btnSplit.Location = new Point(right - btnSplit.Width, 7); right -= btnSplit.Width + 5;
             btnTogglePentest.Location = new Point(right - btnTogglePentest.Width, 7); right -= btnTogglePentest.Width + 5;
             btnToggleDev.Location = new Point(right - btnToggleDev.Width, 7); right -= btnToggleDev.Width + 5;
             btnInstallApp.Location = new Point(right - btnInstallApp.Width, 7); right -= btnInstallApp.Width + 5;
@@ -444,6 +456,13 @@ namespace NovaBrowser {
             tab.TitleChanged += (sender, title) => {
                 this.BeginInvoke(new Action(() => {
                     RebuildTabBar();
+                    if (splitCount > 1) {
+                        for (int i = 0; i < splitCount; i++) {
+                            if (splitSlots[i] == sender && slotHeaderLabels[i] != null) {
+                                slotHeaderLabels[i].Text = "[" + sender.TabProfileName + "] " + title;
+                            }
+                        }
+                    }
                     if (sender == ActiveTab) {
                         this.Text = title + " - NovaLite Browser " + APP_VERSION;
                     }
@@ -483,8 +502,32 @@ namespace NovaBrowser {
                 }));
             };
 
+            tab.PanelActivated += (sender) => {
+                this.BeginInvoke(new Action(() => {
+                    if (splitCount > 1) {
+                        for (int i = 0; i < splitCount; i++) {
+                            if (splitSlots[i] == sender) {
+                                SetActiveSplitSlot(i);
+                                break;
+                            }
+                        }
+                    }
+                }));
+            };
+
             if (switchToNew) {
-                SwitchToTab(tabs.Count - 1);
+                if (splitCount > 1) {
+                    int targetSlot = activeSplitSlot;
+                    for (int i = 0; i < splitCount; i++) {
+                        if (splitSlots[i] == null) {
+                            targetSlot = i;
+                            break;
+                        }
+                    }
+                    AssignTabToSlot(targetSlot, tab);
+                } else {
+                    SwitchToTab(tabs.Count - 1);
+                }
             } else {
                 RebuildTabBar();
             }
@@ -494,7 +537,19 @@ namespace NovaBrowser {
             if (index < 0 || index >= tabs.Count) return;
 
             var tabToClose = tabs[index];
-            pnlBrowserHost.Controls.Remove(tabToClose);
+            if (splitCount > 1) {
+                for (int i = 0; i < splitCount; i++) {
+                    if (splitSlots[i] == tabToClose) {
+                        if (slotContentHosts[i] != null) {
+                            slotContentHosts[i].Controls.Remove(tabToClose);
+                        }
+                        splitSlots[i] = null;
+                        RenderSlotPlaceholder(i);
+                    }
+                }
+            } else {
+                pnlBrowserHost.Controls.Remove(tabToClose);
+            }
             tabs.RemoveAt(index);
             tabToClose.Dispose();
 
@@ -506,11 +561,31 @@ namespace NovaBrowser {
             if (activeTabIndex >= tabs.Count) {
                 activeTabIndex = tabs.Count - 1;
             }
+            if (splitCount > 1) {
+                if (tabs.Count <= 1) {
+                    ExitSplitMode();
+                } else {
+                    RebuildTabBar();
+                }
+                return;
+            }
             SwitchToTab(activeTabIndex);
         }
 
         public void SwitchToTab(int index) {
             if (index < 0 || index >= tabs.Count) return;
+
+            if (splitCount > 1) {
+                var splitTab = tabs[index];
+                for (int i = 0; i < splitCount; i++) {
+                    if (splitSlots[i] == splitTab) {
+                        SetActiveSplitSlot(i);
+                        return;
+                    }
+                }
+                AssignTabToSlot(activeSplitSlot, splitTab);
+                return;
+            }
 
             activeTabIndex = index;
             pnlBrowserHost.Controls.Clear();
@@ -521,6 +596,295 @@ namespace NovaBrowser {
             this.Text = (string.IsNullOrEmpty(tab.PageTitle) ? "NovaLite Browser " + APP_VERSION : tab.PageTitle + " - NovaLite Browser " + APP_VERSION);
 
             RebuildTabBar();
+        }
+
+        private void ShowSplitMenu() {
+            var menu = new ContextMenuStrip();
+            var item1 = new ToolStripMenuItem("Mode Tunggal (1)") { Checked = (splitCount == 1) };
+            item1.Click += (s, e) => ExitSplitMode();
+            menu.Items.Add(item1);
+
+            for (int c = 2; c <= 4; c++) {
+                int count = c;
+                var item = new ToolStripMenuItem("Split " + count + " Panel") { Checked = (splitCount == count) };
+                item.Click += (s, e) => EnterSplitMode(count);
+                menu.Items.Add(item);
+            }
+            menu.Show(btnSplit, new Point(0, btnSplit.Height));
+        }
+
+        public void EnterSplitMode(int count) {
+            if (count < 2 || count > 4) return;
+            BrowserTab currentActive = ActiveTab;
+
+            DetachAllSplitTabs();
+            pnlBrowserHost.SuspendLayout();
+            pnlBrowserHost.Controls.Clear();
+
+            splitCount = count;
+            BuildSplitLayout(count);
+
+            for (int i = 0; i < count; i++) {
+                splitSlots[i] = null;
+            }
+            if (currentActive != null) {
+                AssignTabToSlot(0, currentActive);
+            } else {
+                RenderSlotPlaceholder(0);
+            }
+            for (int i = 1; i < count; i++) {
+                RenderSlotPlaceholder(i);
+            }
+
+            SetActiveSplitSlot(0);
+            pnlBrowserHost.ResumeLayout(true);
+            btnSplit.Text = "◫ Split (" + count + ")";
+        }
+
+        public void ExitSplitMode() {
+            if (splitCount <= 1) return;
+            BrowserTab targetTab = (activeSplitSlot >= 0 && activeSplitSlot < 4 && splitSlots[activeSplitSlot] != null)
+                ? splitSlots[activeSplitSlot]
+                : ActiveTab;
+
+            DetachAllSplitTabs();
+            pnlBrowserHost.SuspendLayout();
+            pnlBrowserHost.Controls.Clear();
+
+            splitCount = 1;
+            for (int i = 0; i < 4; i++) {
+                splitSlots[i] = null;
+                slotWrappers[i] = null;
+                slotContentHosts[i] = null;
+                slotHeaderLabels[i] = null;
+            }
+            activeSplitSlot = 0;
+
+            pnlBrowserHost.ResumeLayout(true);
+            btnSplit.Text = "◫ Split";
+
+            int idx = targetTab != null ? tabs.IndexOf(targetTab) : activeTabIndex;
+            if (idx < 0 && tabs.Count > 0) idx = 0;
+            SwitchToTab(idx);
+        }
+
+        private void DetachAllSplitTabs() {
+            for (int i = 0; i < 4; i++) {
+                if (slotContentHosts[i] != null) {
+                    foreach (Control c in slotContentHosts[i].Controls.Cast<Control>().ToArray()) {
+                        if (c is BrowserTab) {
+                            slotContentHosts[i].Controls.Remove(c);
+                        }
+                    }
+                    slotContentHosts[i].Controls.Clear();
+                }
+            }
+        }
+
+        private void BuildSplitLayout(int count) {
+            for (int i = 0; i < count; i++) {
+                CreateSlotWrapper(i);
+            }
+
+            var outer = new SplitContainer() {
+                Dock = DockStyle.Fill,
+                Orientation = Orientation.Vertical,
+                SplitterWidth = 4,
+                BackColor = Color.FromArgb(30, 41, 59)
+            };
+
+            if (count == 2) {
+                outer.Panel1.Controls.Add(slotWrappers[0]);
+                outer.Panel2.Controls.Add(slotWrappers[1]);
+                outer.SplitterDistance = Math.Max(100, pnlBrowserHost.Width / 2);
+            } else if (count == 3) {
+                outer.Panel1.Controls.Add(slotWrappers[0]);
+                var innerRight = new SplitContainer() {
+                    Dock = DockStyle.Fill,
+                    Orientation = Orientation.Horizontal,
+                    SplitterWidth = 4,
+                    BackColor = Color.FromArgb(30, 41, 59)
+                };
+                innerRight.Panel1.Controls.Add(slotWrappers[1]);
+                innerRight.Panel2.Controls.Add(slotWrappers[2]);
+                outer.Panel2.Controls.Add(innerRight);
+                outer.SplitterDistance = Math.Max(100, pnlBrowserHost.Width / 2);
+                innerRight.SplitterDistance = Math.Max(100, pnlBrowserHost.Height / 2);
+            } else if (count == 4) {
+                var innerLeft = new SplitContainer() {
+                    Dock = DockStyle.Fill,
+                    Orientation = Orientation.Horizontal,
+                    SplitterWidth = 4,
+                    BackColor = Color.FromArgb(30, 41, 59)
+                };
+                innerLeft.Panel1.Controls.Add(slotWrappers[0]);
+                innerLeft.Panel2.Controls.Add(slotWrappers[2]);
+
+                var innerRight = new SplitContainer() {
+                    Dock = DockStyle.Fill,
+                    Orientation = Orientation.Horizontal,
+                    SplitterWidth = 4,
+                    BackColor = Color.FromArgb(30, 41, 59)
+                };
+                innerRight.Panel1.Controls.Add(slotWrappers[1]);
+                innerRight.Panel2.Controls.Add(slotWrappers[3]);
+
+                outer.Panel1.Controls.Add(innerLeft);
+                outer.Panel2.Controls.Add(innerRight);
+                outer.SplitterDistance = Math.Max(100, pnlBrowserHost.Width / 2);
+                innerLeft.SplitterDistance = Math.Max(100, pnlBrowserHost.Height / 2);
+                innerRight.SplitterDistance = Math.Max(100, pnlBrowserHost.Height / 2);
+            }
+
+            pnlBrowserHost.Controls.Add(outer);
+        }
+
+        private void CreateSlotWrapper(int slotIdx) {
+            var wrapper = new Panel() {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(2),
+                BackColor = Color.FromArgb(51, 65, 85)
+            };
+
+            var header = new Panel() {
+                Dock = DockStyle.Top,
+                Height = 22,
+                BackColor = Color.FromArgb(30, 41, 59)
+            };
+
+            var lbl = new Label() {
+                Dock = DockStyle.Fill,
+                ForeColor = Color.FromArgb(203, 213, 225),
+                Font = new Font("Segoe UI", 8f),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(4, 0, 0, 0),
+                Text = "Panel " + (slotIdx + 1),
+                Cursor = Cursors.Hand
+            };
+            int idx = slotIdx;
+            lbl.Click += (s, e) => {
+                SetActiveSplitSlot(idx);
+                if (splitSlots[idx] == null) {
+                    ShowSlotTabPicker(idx, lbl);
+                }
+            };
+
+            var contentHost = new Panel() {
+                Dock = DockStyle.Fill,
+                BackColor = Color.FromArgb(15, 23, 42)
+            };
+
+            header.Controls.Add(lbl);
+            wrapper.Controls.Add(contentHost);
+            wrapper.Controls.Add(header);
+
+            slotWrappers[slotIdx] = wrapper;
+            slotHeaderLabels[slotIdx] = lbl;
+            slotContentHosts[slotIdx] = contentHost;
+        }
+
+        public void AssignTabToSlot(int slotIdx, BrowserTab tab) {
+            if (slotIdx < 0 || slotIdx >= splitCount || tab == null) return;
+
+            for (int k = 0; k < splitCount; k++) {
+                if (k != slotIdx && splitSlots[k] == tab) {
+                    if (slotContentHosts[k] != null) {
+                        slotContentHosts[k].Controls.Remove(tab);
+                    }
+                    splitSlots[k] = null;
+                    RenderSlotPlaceholder(k);
+                }
+            }
+
+            if (tab.Parent != null) {
+                tab.Parent.Controls.Remove(tab);
+            }
+
+            if (slotContentHosts[slotIdx] != null) {
+                foreach (Control c in slotContentHosts[slotIdx].Controls.Cast<Control>().ToArray()) {
+                    if (c is BrowserTab) {
+                        slotContentHosts[slotIdx].Controls.Remove(c);
+                    }
+                }
+                slotContentHosts[slotIdx].Controls.Clear();
+                tab.Dock = DockStyle.Fill;
+                slotContentHosts[slotIdx].Controls.Add(tab);
+            }
+
+            splitSlots[slotIdx] = tab;
+            if (slotHeaderLabels[slotIdx] != null) {
+                slotHeaderLabels[slotIdx].Text = "[" + tab.TabProfileName + "] " + tab.PageTitle;
+            }
+            SetActiveSplitSlot(slotIdx);
+        }
+
+        private void RenderSlotPlaceholder(int slotIdx) {
+            if (slotContentHosts[slotIdx] == null) return;
+            slotContentHosts[slotIdx].Controls.Clear();
+            if (slotHeaderLabels[slotIdx] != null) {
+                slotHeaderLabels[slotIdx].Text = "Panel " + (slotIdx + 1) + " (Kosong)";
+            }
+
+            var lbl = new Label() {
+                Dock = DockStyle.Fill,
+                Text = "Klik untuk pilih tab",
+                TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Font = new Font("Segoe UI", 10f),
+                Cursor = Cursors.Hand
+            };
+            int idx = slotIdx;
+            lbl.Click += (s, e) => {
+                SetActiveSplitSlot(idx);
+                ShowSlotTabPicker(idx, lbl);
+            };
+            slotContentHosts[slotIdx].Controls.Add(lbl);
+        }
+
+        private void ShowSlotTabPicker(int slotIdx, Control anchor) {
+            var menu = new ContextMenuStrip();
+            for (int i = 0; i < tabs.Count; i++) {
+                BrowserTab t = tabs[i];
+                string title = string.IsNullOrEmpty(t.PageTitle) ? "Tab Baru" : t.PageTitle;
+                var item = new ToolStripMenuItem((i + 1) + ". [" + t.TabProfileName + "] " + title);
+                item.Click += (s, e) => AssignTabToSlot(slotIdx, t);
+                menu.Items.Add(item);
+            }
+            menu.Items.Add(new ToolStripSeparator());
+            var newItem = new ToolStripMenuItem("+ Tab Baru");
+            newItem.Click += (s, e) => {
+                AddNewTab("novalite://newtab", false);
+                if (tabs.Count > 0) {
+                    AssignTabToSlot(slotIdx, tabs[tabs.Count - 1]);
+                }
+            };
+            menu.Items.Add(newItem);
+            menu.Show(anchor, new Point(anchor.Width / 2, anchor.Height / 2));
+        }
+
+        public void SetActiveSplitSlot(int slotIdx) {
+            if (slotIdx < 0 || slotIdx >= splitCount) return;
+            activeSplitSlot = slotIdx;
+
+            for (int i = 0; i < splitCount; i++) {
+                if (slotWrappers[i] != null) {
+                    slotWrappers[i].BackColor = (i == activeSplitSlot)
+                        ? Color.FromArgb(56, 189, 248)
+                        : Color.FromArgb(51, 65, 85);
+                }
+            }
+
+            BrowserTab tab = splitSlots[activeSplitSlot];
+            if (tab != null) {
+                int idx = tabs.IndexOf(tab);
+                if (idx >= 0) {
+                    activeTabIndex = idx;
+                }
+                txtOmnibox.Text = tab.CurrentUrl.Equals("novalite://newtab", StringComparison.OrdinalIgnoreCase) ? "" : tab.CurrentUrl;
+                this.Text = (string.IsNullOrEmpty(tab.PageTitle) ? "NovaLite Browser " + APP_VERSION : tab.PageTitle + " - NovaLite Browser " + APP_VERSION);
+                statusLabel.Text = "Panel " + (activeSplitSlot + 1) + " [" + tab.TabProfileName + "]";
+                RebuildTabBar();
+            }
         }
 
         private int CalculateTabWidth() {

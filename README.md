@@ -1,8 +1,8 @@
-# ⚡ NovaBrowser `v1.7.11` (Desktop Installer & Android Edition)
+# ⚡ NovaBrowser `v1.8.11` (Desktop Installer & Android Edition)
 
 > **Peramban Desktop Super Cepat, Ringan & Modern dengan Setup Installer 1-Klik (`NovaBrowserSetup.exe`), Berbasis Windows Native WebView2 (Chromium Core), dengan Dukungan Penuh Mode Developer, Alat Pentest/Keamanan, Simpan Sandi, Multi-Tab Android, URL Autocomplete di HP, dan Sistem Pembaruan Otomatis Cerdas.**
 
-[![Version](https://img.shields.io/badge/version-1.7.11-blue.svg)](README.md)
+[![Version](https://img.shields.io/badge/version-1.8.11-blue.svg)](README.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Android-green.svg)](README.md)
 [![License](https://img.shields.io/badge/license-MIT-purple.svg)](README.md)
 
@@ -10,7 +10,12 @@
 
 ## 📝 Catatan Rilis (Changelog)
 
-### Versi `v1.7.11` (Rilis Saat Ini)
+### Versi `v1.8.11` (Rilis Saat Ini)
+- **Split View (PC)**: Tampilkan maksimal 4 tab bersamaan dalam 1 jendela, boleh beda profil (sesi tiap panel terisolasi per profil tab-nya).
+- **Pilihan Layout**: 2 panel kanan-kiri (`[1|2]`), 3 panel (1 kiri penuh + 2 kanan atas-bawah `[1 | 2/3]`), dan 4 panel grid 2x2 (`[1|2 ; 3|4]`).
+- **Navigasi & Sinkronisasi**: Tombol `Split` di bar navigasi untuk memilih jumlah panel; klik panel kosong untuk memilih tab atau membuat tab baru; panel terakhir diklik menjadi panel aktif (address bar, judul jendela, dan status mengikuti); keluar mode split mengembalikan semua tab ke tampilan tunggal tanpa menutup tab apa pun.
+
+### Versi `v1.7.11`
 - **Perbaikan Popup "Sign in with Google" Blank**:
   - Handler `NewWindowRequested` kini menggunakan `e.GetDeferral()`, membuat tab popup WebView2 (`isPopup: true`) dengan `CoreWebView2Environment` profil yang sama, dan mengisi `e.NewWindow` sehingga hubungan `window.opener` / `postMessage` terjaga dan navigasi popup tidak ditimpa homepage.
   - Tab popup menutup otomatis saat `window.close()` (`WindowCloseRequested`) dipanggil oleh halaman OAuth.
