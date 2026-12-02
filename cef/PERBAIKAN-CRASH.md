@@ -87,3 +87,26 @@ jendela 11:33–11:56.
 - Status ekstensi di NovaCef: belum terdaftar (app tidak pernah hidup cukup
   lama); baseline storage ekstensi prototipe tetap 563 byte — gerbang (c)
   tetap utang verifikasi, tidak diklaim lolos.
+
+## Perkembangan terakhir (2 Des, ±13:51–13:58 WIB) — KEADAAN PC BERUBAH LAGI
+
+- **13:51:08 NovaCef (build V7) dibuka (bukan oleh tim bisect; ppid explorer)
+  dan HIDUP**: pid 8544, Session 1, WS 150,3 MB, 8 subprocess sehat
+  (gpu/network/storage/4 renderer/on_device_model), TANPA twin exe.
+  Terukur hidup kontinu 13:51:08 → 13:57:49 = **6 menit 41 detik** (masih
+  berjalan saat pemeriksaan terakhir) — jauh melewati ambang bukti 60 detik.
+  Profil `GlobalCache\Default` terbentuk penuh (Secure Preferences 46.212 byte).
+- Artinya jendela "racun" yang membunuh semua proses CEF baru berlangsung
+  kira-kira **11:56–antara 13:44 s.d. 13:51**, lalu tertutup sendiri. Ini
+  menguatkan putusan: biang = keadaan PC sesaat, bukan kode NovaCef.
+- Insiden terkait: pemasangan build final M1 pada 13:58 GAGAL di tengah
+  (file terkunci oleh instans yang sedang hidup) dan sempat menghapus 44 dari
+  245 file di folder `app` (yang terkunci/terpakai aman; proses berjalan tidak
+  terganggu). Perbaikan sudah disiapkan: build M1 utuh ter-stage di
+  `NovaBrowserCef\app_m1` (245 file, exe 24.064 byte) + skrip
+  `%LocalAppData%\Temp\pc_swap_m1.ps1` yang menukar folder & membuka ulang
+  NovaCef — dijalankan SETELAH NovaCef yang sekarang ditutup (skrip menolak
+  jalan selama NovaCef hidup).
+- Status ekstensi Muse di NovaCef: belum terdaftar (build V7 tidak memuat
+  ekstensi; `Local Extension Settings` belum ada di profil). Uji pairing
+  (gerbang c) menunggu build M1 hasil swap berjalan.
