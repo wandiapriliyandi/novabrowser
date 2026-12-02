@@ -1,0 +1,54 @@
+name: Build NovaCef (Chromium - branch cef only)
+
+# Workflow Nova Chromium (Tahap 2). Terpisah total dari build-apk.yml
+# (main/master) dan cef-proto.yml (branch cef-proto) — tidak membuat rilis,
+# hanya artefak CI untuk diunduh dan diuji manual di PC.
+# Di repo, file ini tinggal di .github/workflows/cef.yml (branch cef).
+
+on:
+  push:
+    branches: [ cef ]
+    paths:
+      - 'cef/**'
+      - '.github/workflows/cef.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-cef:
+    name: Compile NovaCef.exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore NovaCef
+        run: dotnet restore cef/NovaCef.csproj
+
+      - name: Build NovaCef (Release, x64)
+        run: dotnet build cef/NovaCef.csproj -c Release --no-restore
+
+      - name: Verify NovaCef output (exe + libcef.dll wajib ada)
+        shell: pwsh
+        run: |
+          $out = "cef/bin/Release/net48"
+          Get-ChildItem $out | Select-Object Name, Length | Format-Table -AutoSize
+          if (!(Test-Path "$out/NovaCef.exe")) { throw "NovaCef.exe TIDAK ada di output" }
+          if (!(Test-Path "$out/libcef.dll")) { throw "libcef.dll TIDAK ada di output" }
+          if (!(Test-Path "$out/CefSharp.WinForms.dll")) { throw "CefSharp.WinForms.dll TIDAK ada di output" }
+          Write-Host "Output NovaCef lengkap."
+
+      - name: Upload NovaCef artifact (BUKAN rilis)
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaCef-win-x64
+          path: cef/bin/Release/net48/
+          if-no-files-found: error

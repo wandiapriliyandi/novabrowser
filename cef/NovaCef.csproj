@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    NovaCef — NovaBrowser berbasis Chromium (Tahap 2, Milestone 1).
+    Basis CefSharp WinForms mode Chrome runtime (lihat RENCANA.md).
+    Folder terpisah dari src/ (WebView2, Nova current v1.10.15) — build utama
+    Nova TIDAK berubah. Target rilis Chromium pertama nanti: v1.11.15.
+    Target net48 disamakan dengan Nova PC sekarang (C# WinForms).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>NovaCef</AssemblyName>
+    <RootNamespace>NovaCef</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ApplicationIcon />
+    <StartupObject>NovaCef.Program</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Sama dengan prototipe cef-proto yang terverifikasi: Chromium 156 -->
+    <PackageReference Include="CefSharp.WinForms" Version="156.0.300" />
+    <!-- Referensi .NET Framework untuk build SDK-style di runner tanpa VS targeting pack -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>
