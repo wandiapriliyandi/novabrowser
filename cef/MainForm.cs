@@ -302,7 +302,10 @@ namespace NovaCef
 
         private void CreateBrowser(TabData data)
         {
-            var browser = new ChromiumWebBrowser(data.Url, ContextFor(data.Profile))
+            // BISECT V1 (PERBAIKAN-CRASH): RequestContext per profil DIMATIKAN —
+            // browser memakai konteks global bawaan, persis prototipe yang sehat.
+            // Tersangka #1: CachePath kustom per profil di mode Chrome-style.
+            var browser = new ChromiumWebBrowser(data.Url)
             {
                 Dock = DockStyle.Fill,
                 LifeSpanHandler = new TabPopupHandler(this, data),
