@@ -46,11 +46,11 @@ namespace NovaCef
             // Jalur utama pengelolaan tetap chrome://extensions per profil;
             // --load-extension ini jaring pengaman supaya ekstensinya selalu ada.
             // Ditimpa dengan: NovaCef.exe --ext <folder-unpacked-lain>
+            // BISECT V2 (PERBAIKAN-CRASH): muat ekstensi otomatis DIMATIKAN —
+            // --load-extension hanya bila diminta eksplisit lewat argumen --ext.
+            // Tersangka #2: load-extension sejak start. (V1 sendiri tidak
+            // mengubah crash: offset tetap 0x228305b, jadi tersangka #1 gugur.)
             string extPath = GetArgValue(args, "--ext");
-            if (string.IsNullOrEmpty(extPath))
-            {
-                extPath = ProfileStore.MuseExtensionFolder;
-            }
             if (!string.IsNullOrEmpty(extPath) && Directory.Exists(extPath)
                 && File.Exists(Path.Combine(extPath, "manifest.json")))
             {
