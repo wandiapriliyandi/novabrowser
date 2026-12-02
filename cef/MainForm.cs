@@ -105,7 +105,9 @@ namespace NovaCef
                 }
             };
 
-            Shown += (s, e) => AddTab(HomeUrl, "Default", true);
+            // BISECT V3 (PERBAIKAN-CRASH): tab pertama dibuat LANGSUNG di
+            // konstruktor, persis prototipe (dulu: di event Shown).
+            AddTab(HomeUrl, "Default", true);
         }
 
         private void BuildToolbar()
@@ -308,7 +310,9 @@ namespace NovaCef
             var browser = new ChromiumWebBrowser(data.Url)
             {
                 Dock = DockStyle.Fill,
-                LifeSpanHandler = new TabPopupHandler(this, data),
+                // BISECT V3 (PERBAIKAN-CRASH): LifeSpanHandler DIMATIKAN sementara.
+                // Tersangka #3: handler popup + urutan pembuatan kontrol.
+                // LifeSpanHandler = new TabPopupHandler(this, data),
             };
             data.Browser = browser;
             data.Page.Controls.Add(browser);
