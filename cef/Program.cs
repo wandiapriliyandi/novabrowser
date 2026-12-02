@@ -32,11 +32,20 @@ namespace NovaCef
                 SleepThresholdMinutes = sleepMin;
             }
 
+            // BISECT V4 (PERBAIKAN-CRASH): RootCachePath bisa ditimpa lewat
+            // argumen --root-cache <path> untuk menguji tersangka keadaan
+            // cache lama (GlobalCache dipakai ulang semua run crash).
+            string rootCache = GetArgValue(args, "--root-cache");
+            if (string.IsNullOrEmpty(rootCache))
+            {
+                rootCache = Path.Combine(ProfileStore.RootDir, "GlobalCache");
+            }
+
             var settings = new CefSettings
             {
                 // Cache global proses; cache SESI per profil diatur lewat
                 // RequestContext per tab (ProfileStore.ProfileDir).
-                RootCachePath = Path.Combine(ProfileStore.RootDir, "GlobalCache"),
+                RootCachePath = rootCache,
                 LogSeverity = LogSeverity.Info,
                 LogFile = Path.Combine(ProfileStore.RootDir, "cef-debug.log"),
             };
