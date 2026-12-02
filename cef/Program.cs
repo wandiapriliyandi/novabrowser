@@ -66,9 +66,12 @@ namespace NovaCef
                 settings.CefCommandLineArgs.Add("load-extension", extPath);
             }
 
-            // Pagar RAM awal: batasi jumlah proses renderer global.
-            // (Tab tidur di MainForm adalah penghemat utamanya.)
-            settings.CefCommandLineArgs.Add("renderer-process-limit", "8");
+            // BISECT V5 (PERBAIKAN-CRASH): renderer-process-limit DICABUT —
+            // ini beda CefSettings terakhir dari prototipe. (Pagar RAM awal
+            // ini dikorbankan sementara; tab tidur adalah penghemat utamanya.
+            // V1-V4 membuktikan RequestContext, load-extension, LifeSpanHandler/
+            // urutan pembuatan, dan keadaan cache BUKAN biang crash: offset
+            // APPCRASH tetap 0x228305b di semua varian.)
 
             Cef.Initialize(settings, performDependencyCheck: true, browserProcessHandler: null);
 
