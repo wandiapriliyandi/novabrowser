@@ -159,3 +159,15 @@ Workflow terpisah `.github/workflows/cef.yml` (hanya branch `cef`, pola sama
 dengan cef-proto.yml): build `cef/NovaCef.csproj` di windows-latest →
 artefak `NovaCef-win-x64` (BUKAN rilis). Verifikasi step: `NovaCef.exe` +
 `libcef.dll` + `CefSharp.WinForms.dll` wajib ada di output.
+
+## 6. Utang dari bisect crash (2 Des 2026 — lihat PERBAIKAN-CRASH.md)
+
+- Bisect V1–V7 + ProtoB MEMBEBASKAN ketiga tersangka M2 (RequestContext per-profil,
+  --load-extension otomatis, urutan kontrol/LifeSpanHandler): build prototipe murni
+  (ProtoB) ikut crash dengan offset identik 0x228305b, sedangkan prototipe asli
+  (pid 7752, start 11:33) tetap hidup. Biang = keadaan PC yang berubah antara
+  11:33–11:56 dan membunuh SEMUA proses CefSharp Chrome-style baru; kode NovaCef
+  bukan penyebabnya. Kode M1 dipulihkan utuh — tidak ada fitur yang dikorbankan permanen.
+- Verifikasi tertunda (menunggu Wandi): reboot PC, lalu buka NovaCef SEBELUM aplikasi
+  CEF lain — bila hidup, teori keadaan-PC terkonfirmasi dan gerbang (c) pairing
+  bisa diuji di NovaCef.
