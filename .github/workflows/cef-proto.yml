@@ -1,0 +1,53 @@
+name: Build CefProto (PROTOTYPE - branch cef-proto only)
+
+# Workflow prototipe Tahap 1 migrasi Chromium. Terpisah total dari
+# build-apk.yml (yang hanya jalan di main/master) — tidak membuat rilis,
+# hanya artefak CI untuk diunduh dan diuji manual di PC.
+
+on:
+  push:
+    branches: [ cef-proto ]
+    paths:
+      - 'cef-proto/**'
+      - '.github/workflows/cef-proto.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-proto:
+    name: Compile NovaCefProto.exe
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore CefProto
+        run: dotnet restore cef-proto/CefProto.csproj
+
+      - name: Build CefProto (Release, x64)
+        run: dotnet build cef-proto/CefProto.csproj -c Release --no-restore
+
+      - name: Verify prototype output (exe + libcef.dll wajib ada)
+        shell: pwsh
+        run: |
+          $out = "cef-proto/bin/Release/net48"
+          Get-ChildItem $out | Select-Object Name, Length | Format-Table -AutoSize
+          if (!(Test-Path "$out/NovaCefProto.exe")) { throw "NovaCefProto.exe TIDAK ada di output" }
+          if (!(Test-Path "$out/libcef.dll")) { throw "libcef.dll TIDAK ada di output" }
+          if (!(Test-Path "$out/CefSharp.WinForms.dll")) { throw "CefSharp.WinForms.dll TIDAK ada di output" }
+          Write-Host "Output prototipe lengkap."
+
+      - name: Upload prototype artifact (BUKAN rilis)
+        uses: actions/upload-artifact@v4
+        with:
+          name: NovaCefProto-win-x64
+          path: cef-proto/bin/Release/net48/
+          if-no-files-found: error
