@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    NovaCefProtoB — PROTOTIPE Tahap 1 migrasi NovaBrowser ke Chromium.
+    BUKAN bagian build Nova utama. Jangan gabung ke build.bat / rilis Nova.
+    Target net48 disamakan dengan Nova PC sekarang (C# WinForms).
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>NovaCefProtoB</AssemblyName>
+    <RootNamespace>NovaCefProtoB</RootNamespace>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ApplicationIcon />
+    <StartupObject>NovaCefProtoB.Program</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- CefSharp WinForms terbaru per riset 2 Des 2026: 156.0.300 (Chromium 156, 17 Nov 2026 di NuGet) -->
+    <PackageReference Include="CefSharp.WinForms" Version="156.0.300" />
+    <!-- Referensi .NET Framework untuk build SDK-style di runner tanpa VS targeting pack -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+</Project>
