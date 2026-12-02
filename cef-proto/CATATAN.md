@@ -90,6 +90,12 @@ storage ekstensi cuma ±300 byte; lihat RINGKASAN-11016.md).
 Build lokal tidak dilakukan (VM ini Linux, tidak ada toolchain Windows/.NET) —
 build & verifikasi lewat CI windows-latest, jalur yang sama dengan rilis Nova.
 
+**Hasil build (2 Des 2026, 11:18–11:23 WIB): SUKSES pada run pertama.**
+- Branch `cef-proto`, commit awal `7395b4c3`; Actions run `46809198495` — conclusion **success** (semua step: restore, build, verify, upload).
+- Step verify membuktikan `NovaCefProto.exe` + `libcef.dll` + `CefSharp.WinForms.dll` ada di output.
+- Artefak **NovaCefProto-win-x64** = 200.010.817 byte (±200 MB — sesuai perkiraan ukuran bundel Chromium), kedaluwarsa 2 Mar 2027.
+- Link run: https://github.com/wandiapriliyandi/novabrowser/actions/runs/46809198495
+
 ---
 
 ## 3. LANGKAH UJI DI PC WANDI (belum dijalankan — butuh sesi interaktif + login Wandi)
